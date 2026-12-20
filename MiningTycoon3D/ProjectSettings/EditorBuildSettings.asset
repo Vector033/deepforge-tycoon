@@ -1,0 +1,20 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1045 &1
+EditorBuildSettings:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Scenes:
+  - enabled: 1
+    path: Assets/Scenes/01_MainMenu_Hub.unity
+    guid: c14ba69418162f342a06f52f74c65e01
+  - enabled: 1
+    path: Assets/Scenes/02_TrainingOutpost.unity
+    guid: 80cb9cda28663f643886fad0596d2fd0
+  - enabled: 1
+    path: Assets/Scenes/03_DeepCore_OpenWorld.unity
+    guid: 99d0628cd6511ee4ead817ef47bb0c75
+  - enabled: 1
+    path: Assets/Scenes/04_CoreSanctuary_Victory.unity
+    guid: 8d143cae11dcdf646869b96e998b7bb4
+  m_configObjects: {}

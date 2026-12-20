@@ -1,0 +1,61 @@
+# Unity generated & local cache
+MiningTycoon3D/Library/
+MiningTycoon3D/Temp/
+MiningTycoon3D/Obj/
+MiningTycoon3D/Logs/
+MiningTycoon3D/UserSettings/
+MiningTycoon3D/MemoryCaptures/
+MiningTycoon3D/Recordings/
+MiningTycoon3D/Build/
+MiningTycoon3D/Builds/
+MiningTycoon3D/.vs/
+MiningTycoon3D/.vscode/
+MiningTycoon3D/.idea/
+MiningTycoon3D/*.csproj
+MiningTycoon3D/*.unityproj
+MiningTycoon3D/*.sln
+MiningTycoon3D/*.slnx
+MiningTycoon3D/*.suo
+MiningTycoon3D/*.user
+MiningTycoon3D/*.userprefs
+MiningTycoon3D/*.pidb
+MiningTycoon3D/*.booproj
+MiningTycoon3D/*.svd
+MiningTycoon3D/*.pdb
+MiningTycoon3D/*.mdb
+MiningTycoon3D/*.opendb
+MiningTycoon3D/*.VC.db
+MiningTycoon3D/Screenshots/
+MiningTycoon3D/Assets/Plugins/NuGet/
+
+# Standalone & WebGL build binaries
+Builds/
+
+# Python / Blender cache
+**/__pycache__/
+*.py[cod]
+*.blend1
+
+# Course lecture PDFs (external materials)
+doc/
+HCI_204365_Term_Project.pdf
+
+# Internal AI agent handoffs, local MCP skills & secrets
+MiningTycoon3D/.agent/
+docs/HYDROGEN_HANDOFF_PROMPTS.md
+docs/PROGRESS.md
+HANDOFF.md
+AGENTS.md
+CLAUDE_DESIGN_GUIDE.md
+DESIGN.md
+PRODUCT.md
+.impeccable/
+docs/plans/
+brag-output/
+client_secret_*.json
+.env
+.env.*
+
+# OS
+.DS_Store
+Thumbs.db
