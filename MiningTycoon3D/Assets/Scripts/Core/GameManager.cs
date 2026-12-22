@@ -24,11 +24,29 @@ namespace DeepCore.Core
         public const string SceneCoreSanctuaryVictory = "04_CoreSanctuary_Victory";
         public const float MaxPlayerHealth = 100f;
 
+        public const int MaxSaveSlots = 3;
+
         private const string PrefSensitivity = "DeepCore_Sensitivity";
         private const string PrefMusicVol = "DeepCore_MusicVol";
         private const string PrefSFXVol = "DeepCore_SFXVol";
         private const string PrefColorblind = "DeepCore_Colorblind";
         private const string PrefReduceShake = "DeepCore_ReduceShake";
+        private const string PrefFov = "DeepCore_FOV";
+
+        public struct SaveSlotSummary
+        {
+            public int SlotIndex;
+            public bool Exists;
+            public int Cash;
+            public int PickaxeTier;
+            public int PrestigeCount;
+            public string SceneName;
+            public string SceneDisplayName;
+            public string SavedTimestamp;
+            public long SavedUnixSeconds;
+            public float PlayTimeSeconds;
+            public int AcceptedChapters;
+        }
 
         [Serializable]
         public class BuiltSocketEntry
@@ -59,6 +77,13 @@ namespace DeepCore.Core
             public int autoSellBonusTier;
             public int prestigeCount;
             public string lastGameplayScene = SceneSurfaceQuarry;
+            public string savedTimestamp;
+            public long savedUnixSeconds;
+            public float playTimeSeconds;
+            public int questAcceptedChapters;
+            public int questActiveChapter;
+            public int questRocksMined;
+            public bool questHopperDeposited;
             public List<string> unlockedIds = new List<string>();
             public List<OreItem> backpackItems = new List<OreItem>();
             public List<BuiltSocketEntry> builtSockets = new List<BuiltSocketEntry>();
@@ -79,6 +104,8 @@ namespace DeepCore.Core
         public bool UnlockedRelicPickaxe { get; private set; }
         public float PlayerHealth { get; private set; } = MaxPlayerHealth;
         public float RunStartTime { get; private set; }
+        public int ActiveSaveSlot { get; private set; } = 1;
+        private float _accumulatedPlayTime;
 
         public int PickaxeTier { get; private set; } = 1;        // 1..6 (10, 22, 40, 65, 95, 140)
         public int BackpackTier { get; private set; }            // 0=8, 1=16, 2=32, 3=64
@@ -101,6 +128,7 @@ namespace DeepCore.Core
         public float SFXVolume { get; private set; } = 0.85f;
         public bool ColorblindMode { get; private set; }
         public bool ReduceScreenShake { get; private set; }
+        public float FieldOfView { get; private set; } = 70f;
 
         // --- Events ---
         public event Action<int> OnCashChanged;
@@ -117,8 +145,12 @@ namespace DeepCore.Core
         public event Action<string> OnObjectiveChanged;
         public event Action<string> OnMilestone;
         public event Action<string> OnStatusAlert;
+        public event Action<int, string> OnGameSaved;
 
-        public static string SaveFilePath => Path.Combine(Application.persistentDataPath, "deepcore_save.json");
+        public static string SaveFilePath => GetSaveSlotPath(Instance != null ? Instance.ActiveSaveSlot : 1);
+        private static string LegacySaveFilePath => Path.Combine(Application.persistentDataPath, "deepcore_save.json");
+        public static string GetSaveSlotPath(int slot) =>
+            Path.Combine(Application.persistentDataPath, $"deepcore_save_slot{Mathf.Clamp(slot, 1, MaxSaveSlots)}.json");
 
         public int BackpackCapacity => BackpackTier switch
         {
@@ -183,6 +215,7 @@ namespace DeepCore.Core
             Instance = this;
             DontDestroyOnLoad(gameObject);
             LoadSettings();
+            MigrateLegacySaveIfNeeded();
             RunStartTime = Time.realtimeSinceStartup;
 
             if (ProceduralAudioManager.Instance == null)
@@ -631,8 +664,12 @@ namespace DeepCore.Core
             SceneManager.LoadScene(target);
         }
 
-        public void StartNewGame()
+        public void StartNewGame() => StartNewGameInSlot(ActiveSaveSlot);
+
+        public void StartNewGameInSlot(int slot)
         {
+            ActiveSaveSlot = Mathf.Clamp(slot, 1, MaxSaveSlots);
+            _accumulatedPlayTime = 0f;
             ResetProgressForNewRun(keepPrestige: false);
             string target = Application.CanStreamedLevelBeLoaded(SceneTrainingOutpost)
                 ? SceneTrainingOutpost
@@ -787,23 +824,30 @@ namespace DeepCore.Core
         }
 
         // --- Settings Persistence ---
-        public void UpdateSettings(float sensitivity, float musicVol, float sfxVol, bool colorblind, bool reduceShake)
+        public void UpdateSettings(float sensitivity, float musicVol, float sfxVol, bool colorblind, bool reduceShake, float fov = -1f)
         {
             MouseSensitivity = Mathf.Clamp(sensitivity, 0.2f, 3.0f);
             MusicVolume = Mathf.Clamp01(musicVol);
             SFXVolume = Mathf.Clamp01(sfxVol);
             ColorblindMode = colorblind;
             ReduceScreenShake = reduceShake;
+            if (fov > 0f) FieldOfView = Mathf.Clamp(fov, 60f, 100f);
 
             PlayerPrefs.SetFloat(PrefSensitivity, MouseSensitivity);
             PlayerPrefs.SetFloat(PrefMusicVol, MusicVolume);
             PlayerPrefs.SetFloat(PrefSFXVol, SFXVolume);
             PlayerPrefs.SetInt(PrefColorblind, ColorblindMode ? 1 : 0);
             PlayerPrefs.SetInt(PrefReduceShake, ReduceScreenShake ? 1 : 0);
+            PlayerPrefs.SetFloat(PrefFov, FieldOfView);
             PlayerPrefs.Save();
 
             ProceduralAudioManager.Instance?.ApplyVolumes(MusicVolume, SFXVolume);
             OnSettingsChanged?.Invoke();
+        }
+
+        public void ResetSettingsToDefaults()
+        {
+            UpdateSettings(1.0f, 0.7f, 0.85f, false, false, 70f);
         }
 
         private void LoadSettings()
@@ -813,15 +857,123 @@ namespace DeepCore.Core
             SFXVolume = PlayerPrefs.GetFloat(PrefSFXVol, 0.85f);
             ColorblindMode = PlayerPrefs.GetInt(PrefColorblind, 0) == 1;
             ReduceScreenShake = PlayerPrefs.GetInt(PrefReduceShake, 0) == 1;
+            FieldOfView = Mathf.Clamp(PlayerPrefs.GetFloat(PrefFov, 70f), 60f, 100f);
         }
 
-        // --- JSON Save / Load ---
-        public bool HasSaveFile() => File.Exists(SaveFilePath);
+        public float GetTotalPlayTimeSeconds() => _accumulatedPlayTime + Mathf.Max(0f, Time.realtimeSinceStartup - RunStartTime);
 
-        public void SaveGame()
+        public static string GetSceneDisplayName(string sceneName) => sceneName switch
+        {
+            SceneTrainingOutpost => "Training Outpost",
+            SceneDeepCoreOpenWorld => "DeepCore Open World",
+            SceneCoreSanctuaryVictory => "Core Sanctuary",
+            SceneSurfaceQuarry => "Surface Quarry",
+            SceneCrystalCavern => "Crystal Cavern",
+            SceneAbyssalCore => "Abyssal Core",
+            _ => "Surface Base"
+        };
+
+        private void MigrateLegacySaveIfNeeded()
         {
             try
             {
+                string slot1 = GetSaveSlotPath(1);
+                if (File.Exists(LegacySaveFilePath) && !File.Exists(slot1))
+                    File.Copy(LegacySaveFilePath, slot1);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[GameManager] Legacy save migration skipped: {ex.Message}");
+            }
+        }
+
+        // --- Multi-Slot JSON Save / Load (3 Slots) ---
+        public bool HasAnySaveFile()
+        {
+            for (int i = 1; i <= MaxSaveSlots; i++)
+                if (File.Exists(GetSaveSlotPath(i))) return true;
+            return false;
+        }
+
+        public bool HasSaveFile() => HasAnySaveFile();
+
+        public SaveSlotSummary GetSaveSlotSummary(int slot)
+        {
+            int clamped = Mathf.Clamp(slot, 1, MaxSaveSlots);
+            string path = GetSaveSlotPath(clamped);
+            var empty = new SaveSlotSummary { SlotIndex = clamped, Exists = false };
+            if (!File.Exists(path)) return empty;
+
+            try
+            {
+                var json = File.ReadAllText(path);
+                var p = JsonUtility.FromJson<SavePayload>(json);
+                if (p == null) return empty;
+                string ts = string.IsNullOrEmpty(p.savedTimestamp)
+                    ? File.GetLastWriteTime(path).ToString("yyyy-MM-dd HH:mm")
+                    : p.savedTimestamp;
+                long unix = p.savedUnixSeconds > 0
+                    ? p.savedUnixSeconds
+                    : new DateTimeOffset(File.GetLastWriteTimeUtc(path)).ToUnixTimeSeconds();
+                return new SaveSlotSummary
+                {
+                    SlotIndex = clamped,
+                    Exists = true,
+                    Cash = p.cash,
+                    PickaxeTier = Mathf.Clamp(p.pickaxeTier, 1, 6),
+                    PrestigeCount = Mathf.Max(0, p.prestigeCount),
+                    SceneName = p.lastGameplayScene,
+                    SceneDisplayName = GetSceneDisplayName(p.lastGameplayScene),
+                    SavedTimestamp = ts,
+                    SavedUnixSeconds = unix,
+                    PlayTimeSeconds = Mathf.Max(0f, p.playTimeSeconds),
+                    AcceptedChapters = Mathf.Max(0, p.questAcceptedChapters)
+                };
+            }
+            catch
+            {
+                return empty;
+            }
+        }
+
+        public int GetMostRecentSaveSlot()
+        {
+            int bestSlot = 0;
+            long bestUnix = -1;
+            for (int i = 1; i <= MaxSaveSlots; i++)
+            {
+                var s = GetSaveSlotSummary(i);
+                if (s.Exists && s.SavedUnixSeconds > bestUnix)
+                {
+                    bestUnix = s.SavedUnixSeconds;
+                    bestSlot = i;
+                }
+            }
+            return bestSlot > 0 ? bestSlot : 1;
+        }
+
+        public void DeleteSaveSlot(int slot)
+        {
+            string path = GetSaveSlotPath(slot);
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+
+        public void SetActiveSaveSlot(int slot) => ActiveSaveSlot = Mathf.Clamp(slot, 1, MaxSaveSlots);
+
+        public void SaveGame() => SaveGameToSlot(ActiveSaveSlot);
+
+        public void SaveGameToSlot(int slot)
+        {
+            ActiveSaveSlot = Mathf.Clamp(slot, 1, MaxSaveSlots);
+            try
+            {
+                int qAcc = 0, qAct = 0, qRocks = 0;
+                bool qHopper = false;
+                QuestManager.Instance?.ExportSaveState(out qAcc, out qAct, out qRocks, out qHopper);
+
+                string ts = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
+                long unix = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
                 var payload = new SavePayload
                 {
                     cash = Cash,
@@ -843,6 +995,13 @@ namespace DeepCore.Core
                     autoSellBonusTier = AutoSellBonusTier,
                     prestigeCount = PrestigeCount,
                     lastGameplayScene = LastGameplayScene,
+                    savedTimestamp = ts,
+                    savedUnixSeconds = unix,
+                    playTimeSeconds = GetTotalPlayTimeSeconds(),
+                    questAcceptedChapters = qAcc,
+                    questActiveChapter = qAct,
+                    questRocksMined = qRocks,
+                    questHopperDeposited = qHopper,
                     unlockedIds = new List<string>(_unlockedIds),
                     backpackItems = new List<OreItem>(_backpack),
                     builtSockets = new List<BuiltSocketEntry>()
@@ -855,7 +1014,8 @@ namespace DeepCore.Core
                         machineType = (int)kv.Value
                     });
                 }
-                File.WriteAllText(SaveFilePath, JsonUtility.ToJson(payload, true));
+                File.WriteAllText(GetSaveSlotPath(ActiveSaveSlot), JsonUtility.ToJson(payload, true));
+                OnGameSaved?.Invoke(ActiveSaveSlot, ts);
             }
             catch (Exception ex)
             {
@@ -863,12 +1023,16 @@ namespace DeepCore.Core
             }
         }
 
-        public bool LoadGame()
+        public bool LoadGame() => LoadGameFromSlot(ActiveSaveSlot);
+
+        public bool LoadGameFromSlot(int slot)
         {
-            if (!File.Exists(SaveFilePath)) return false;
+            ActiveSaveSlot = Mathf.Clamp(slot, 1, MaxSaveSlots);
+            string path = GetSaveSlotPath(ActiveSaveSlot);
+            if (!File.Exists(path)) return false;
             try
             {
-                var json = File.ReadAllText(SaveFilePath);
+                var json = File.ReadAllText(path);
                 var payload = JsonUtility.FromJson<SavePayload>(json);
                 if (payload == null) return false;
 
@@ -891,6 +1055,8 @@ namespace DeepCore.Core
                 ConveyorSpeedTier = payload.conveyorSpeedTier;
                 AutoSellBonusTier = payload.autoSellBonusTier;
                 PrestigeCount = Mathf.Max(0, payload.prestigeCount);
+                _accumulatedPlayTime = Mathf.Max(0f, payload.playTimeSeconds);
+                RunStartTime = Time.realtimeSinceStartup;
                 LastGameplayScene = string.IsNullOrEmpty(payload.lastGameplayScene) || !Application.CanStreamedLevelBeLoaded(payload.lastGameplayScene)
                     ? (Application.CanStreamedLevelBeLoaded(SceneDeepCoreOpenWorld) ? SceneDeepCoreOpenWorld : SceneSurfaceQuarry)
                     : payload.lastGameplayScene;
@@ -916,6 +1082,12 @@ namespace DeepCore.Core
                     }
                 }
 
+                QuestManager.EnsureExists().ImportSaveState(
+                    payload.questAcceptedChapters,
+                    payload.questActiveChapter,
+                    payload.questRocksMined,
+                    payload.questHopperDeposited);
+
                 OnCashChanged?.Invoke(Cash);
                 OnForgeEssenceChanged?.Invoke(ForgeEssence);
                 OnBackpackChanged?.Invoke(_backpack.Count, BackpackCapacity);
@@ -930,12 +1102,14 @@ namespace DeepCore.Core
             }
         }
 
-        public void ContinueFromSave()
+        public void LoadSaveSlot(int slot)
         {
-            if (LoadGame())
+            if (LoadGameFromSlot(slot))
                 SceneManager.LoadScene(LastGameplayScene);
             else
-                StartNewGame();
+                StartNewGameInSlot(slot);
         }
+
+        public void ContinueFromSave() => LoadSaveSlot(GetMostRecentSaveSlot());
     }
 }

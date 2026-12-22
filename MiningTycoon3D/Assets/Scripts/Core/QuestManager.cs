@@ -204,6 +204,26 @@ namespace DeepCore.Core
             OnQuestUpdated?.Invoke();
         }
 
+        public void ExportSaveState(out int accepted, out int active, out int rocks, out bool hopper)
+        {
+            accepted = AcceptedChapterCount;
+            active = ActiveChapterIndex;
+            rocks = _rocksMined;
+            hopper = _hopperDeposited;
+        }
+
+        public void ImportSaveState(int accepted, int active, int rocks, bool hopper)
+        {
+            AcceptedChapterCount = Mathf.Max(0, accepted);
+            ActiveChapterIndex = Mathf.Max(0, active);
+            _rocksMined = Mathf.Max(0, rocks);
+            _hopperDeposited = hopper;
+            _notifiedCurrentComplete = false;
+            SyncFromManagerState();
+            RefreshWaypointTarget();
+            OnQuestUpdated?.Invoke();
+        }
+
         public void RecordTalkedToMoro()
         {
             if (IsQuestsSuppressed) return;

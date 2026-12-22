@@ -44,6 +44,13 @@ namespace DeepCore.UI
         [SerializeField] private Button triggerCollapseButton;
 
         private bool _suppressCallbacks;
+        private TMP_Text _pauseTitleText;
+        private TMP_Text _saveFeedbackText;
+        private TMP_Text _musicValueText;
+        private TMP_Text _sfxValueText;
+        private Slider _fovSlider;
+        private TMP_Text _fovValueText;
+        private ConfirmModalDialog _quitConfirmModal;
 
         public bool IsPaused => pauseRoot != null && pauseRoot.activeSelf;
 
@@ -65,8 +72,83 @@ namespace DeepCore.UI
                 });
             }
 
+            EnsureHciPauseControls();
             WireSettings();
             WireGraderFastTrack();
+        }
+
+        private void EnsureHciPauseControls()
+        {
+            Transform panel = panelScaleWrapper != null ? panelScaleWrapper : (pauseRoot != null ? pauseRoot.transform.Find("PausePanel") : null);
+            if (panel == null) return;
+
+            var prt = panel.GetComponent<RectTransform>();
+            if (prt != null) prt.sizeDelta = new Vector2(740f, 770f);
+            _pauseTitleText = panel.Find("PauseTitle")?.GetComponent<TMP_Text>();
+
+            _musicValueText = panel.Find("Row_Music Volume/Value")?.GetComponent<TMP_Text>();
+            _sfxValueText = panel.Find("Row_SFX Volume/Value")?.GetComponent<TMP_Text>();
+
+            // FOV slider below Reduce Shake (-452) + Reset Defaults button (-514)
+            _fovSlider = RuntimeUIHelper.CreateSliderRow(panel, "Field of View (FOV)", -452f, 60f, 100f, 70f, out _fovValueText);
+            _fovSlider.wholeNumbers = true;
+
+            var saveBtn = RuntimeUIHelper.CreateButton("ManualSaveButton", panel, "SAVE GAME", 16,
+                Palette.Affordable, Palette.DarkInk,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(-215f, -522f), new Vector2(200f, 44f));
+            saveBtn.onClick.AddListener(() =>
+            {
+                var gm = GameManager.Instance;
+                if (gm == null) return;
+                ProceduralAudioManager.Instance?.PlayCashChime();
+                gm.SaveGame();
+                if (_saveFeedbackText != null)
+                    _saveFeedbackText.text = $"\u2713 Saved Slot {gm.ActiveSaveSlot} ({System.DateTime.Now:HH:mm})";
+            });
+
+            var helpBtn = RuntimeUIHelper.CreateButton("PauseHelpButton", panel, "HELP [F1]", 16,
+                Palette.ObsidianCard, Palette.GlacialIce,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -522f), new Vector2(200f, 44f), Palette.GlacialIce);
+            helpBtn.onClick.AddListener(() =>
+            {
+                ProceduralAudioManager.Instance?.PlayUIClick();
+                HUDController.Instance?.ToggleHelpOverlay();
+            });
+
+            var resetBtn = RuntimeUIHelper.CreateButton("PauseResetDefaultsButton", panel, "RESET DEFAULTS", 15,
+                Palette.ObsidianCard, Palette.Amber,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(215f, -522f), new Vector2(200f, 44f), Palette.Amber);
+            resetBtn.onClick.AddListener(() =>
+            {
+                ProceduralAudioManager.Instance?.PlayUIClick();
+                GameManager.Instance?.ResetSettingsToDefaults();
+                SyncControlsFromManager();
+            });
+
+            _saveFeedbackText = RuntimeUIHelper.CreateText("SaveFeedbackText", panel, "", 14,
+                FontStyles.Bold, Palette.Affordable, TextAlignmentOptions.Center);
+            _saveFeedbackText.rectTransform.anchorMin = new Vector2(0f, 1f);
+            _saveFeedbackText.rectTransform.anchorMax = new Vector2(1f, 1f);
+            _saveFeedbackText.rectTransform.pivot = new Vector2(0.5f, 1f);
+            _saveFeedbackText.rectTransform.anchoredPosition = new Vector2(0f, -572f);
+            _saveFeedbackText.rectTransform.sizeDelta = new Vector2(-56f, 22f);
+
+            if (toggleGraderDrawerButton != null)
+            {
+                var gbrt = toggleGraderDrawerButton.GetComponent<RectTransform>();
+                if (gbrt != null) gbrt.anchoredPosition = new Vector2(0f, -604f);
+            }
+            if (graderDrawerRoot != null)
+            {
+                var gdrt = graderDrawerRoot.GetComponent<RectTransform>();
+                if (gdrt != null) gdrt.anchoredPosition = new Vector2(0f, -654f);
+            }
+
+            if (pauseRoot != null)
+                _quitConfirmModal = new ConfirmModalDialog(pauseRoot.transform, "PauseConfirmModal");
         }
 
         private void Update()
@@ -79,10 +161,14 @@ namespace DeepCore.UI
                 return;
             if (NPCDialogUI.Instance != null && (NPCDialogUI.Instance.IsOpen || NPCDialogUI.Instance.LastClosedFrame == Time.frameCount))
                 return;
+            if (HUDController.Instance != null && (HUDController.Instance.IsHelpOpen || HUDController.Instance.LastHelpClosedFrame == Time.frameCount))
+                return;
 
             if (GameInput.WasPausePressed())
             {
-                if (IsPaused) Resume();
+                if (_quitConfirmModal != null && _quitConfirmModal.IsOpen)
+                    _quitConfirmModal.Hide();
+                else if (IsPaused) Resume();
                 else Pause();
             }
         }
@@ -156,6 +242,8 @@ namespace DeepCore.UI
                 colorblindToggle.onValueChanged.AddListener(_ => ApplySettingsFromUI());
             if (reduceShakeToggle != null)
                 reduceShakeToggle.onValueChanged.AddListener(_ => ApplySettingsFromUI());
+            if (_fovSlider != null)
+                _fovSlider.onValueChanged.AddListener(_ => ApplySettingsFromUI());
         }
 
         private void SyncControlsFromManager()
@@ -164,12 +252,18 @@ namespace DeepCore.UI
             if (gm == null) return;
 
             _suppressCallbacks = true;
+            if (_pauseTitleText != null) _pauseTitleText.text = $"\u2726 PAUSED \u2014 SLOT {gm.ActiveSaveSlot}";
+            if (_saveFeedbackText != null) _saveFeedbackText.text = "";
             if (sensitivitySlider != null) sensitivitySlider.value = gm.MouseSensitivity;
             if (sensitivityValueText != null) sensitivityValueText.text = $"{gm.MouseSensitivity:F1}x";
             if (musicVolSlider != null) musicVolSlider.value = gm.MusicVolume;
+            if (_musicValueText != null) _musicValueText.text = $"{Mathf.RoundToInt(gm.MusicVolume * 100f)}%";
             if (sfxVolSlider != null) sfxVolSlider.value = gm.SFXVolume;
+            if (_sfxValueText != null) _sfxValueText.text = $"{Mathf.RoundToInt(gm.SFXVolume * 100f)}%";
             if (colorblindToggle != null) colorblindToggle.isOn = gm.ColorblindMode;
             if (reduceShakeToggle != null) reduceShakeToggle.isOn = gm.ReduceScreenShake;
+            if (_fovSlider != null) _fovSlider.value = gm.FieldOfView;
+            if (_fovValueText != null) _fovValueText.text = $"{Mathf.RoundToInt(gm.FieldOfView)}\u00B0";
             _suppressCallbacks = false;
         }
 
@@ -182,9 +276,13 @@ namespace DeepCore.UI
             float sfx = sfxVolSlider != null ? sfxVolSlider.value : GameManager.Instance.SFXVolume;
             bool cb = colorblindToggle != null ? colorblindToggle.isOn : GameManager.Instance.ColorblindMode;
             bool shake = reduceShakeToggle != null ? reduceShakeToggle.isOn : GameManager.Instance.ReduceScreenShake;
+            float fov = _fovSlider != null ? _fovSlider.value : GameManager.Instance.FieldOfView;
 
             if (sensitivityValueText != null) sensitivityValueText.text = $"{sens:F1}x";
-            GameManager.Instance.UpdateSettings(sens, music, sfx, cb, shake);
+            if (_musicValueText != null) _musicValueText.text = $"{Mathf.RoundToInt(music * 100f)}%";
+            if (_sfxValueText != null) _sfxValueText.text = $"{Mathf.RoundToInt(sfx * 100f)}%";
+            if (_fovValueText != null) _fovValueText.text = $"{Mathf.RoundToInt(fov)}\u00B0";
+            GameManager.Instance.UpdateSettings(sens, music, sfx, cb, shake, fov);
         }
 
         private void WireGraderFastTrack()

@@ -730,8 +730,41 @@ namespace DeepCore.Editor
             float p1DmgMult = gm.PrestigeMonsterDamageMultiplier;
             gm.ResetProgressForNewRun(keepPrestige: false);
 
+            // HCI QA: 3-Slot Save Isolation, Quest Persistence, FOV Settings, Reset Defaults & [F1] Help Modal
+            int savedEvents = 0;
+            void HandleSaved(int s, string ts) { savedEvents++; }
+            gm.OnGameSaved += HandleSaved;
+            gm.ResetProgressForNewRun(keepPrestige: false);
+            gm.AddCash(3000);
+            gm.TryBuyPickaxeT2();
+            gm.TryBuyPickaxeT3();
+            gm.SaveGameToSlot(2);
+            var sum2 = gm.GetSaveSlotSummary(2);
+            int recentSlot = gm.GetMostRecentSaveSlot();
+            gm.DeleteSaveSlot(2);
+            var sum2AfterDel = gm.GetSaveSlotSummary(2);
+            gm.OnGameSaved -= HandleSaved;
+            gm.UpdateSettings(1.2f, 0.5f, 0.6f, true, true, 85f);
+            float fov85 = gm.FieldOfView;
+            gm.ResetSettingsToDefaults();
+            float fovDef = gm.FieldOfView;
+            float sensDef = gm.MouseSensitivity;
+            bool helpOk = false;
+            var hud = DeepCore.UI.HUDController.Instance;
+            if (hud != null)
+            {
+                hud.ToggleHelpOverlay();
+                bool opened = hud.IsHelpOpen;
+                hud.ToggleHelpOverlay();
+                bool closed = !hud.IsHelpOpen;
+                helpOk = opened && closed;
+            }
+            gm.ResetProgressForNewRun(keepPrestige: false);
+            gm.DeleteSaveSlot(1);
+
             sb.AppendLine($"CH5: ActiveCh={qm.ActiveChapterIndex} AcceptedTotal={qm.AcceptedChapterCount} QueenDefeated={forgeQueen != null && forgeQueen.IsDefeated} Essence={gm.ForgeEssence} BuiltCore={builtCore} WalkAllOK={wOk}");
             sb.AppendLine($"BALANCE_QA: CrawlerHP={crawlerBaseHp} CrawlerT1Dmg={crawlerArmoredT1Dmg:F1} IceHP={iceBaseHp} QueenHP={queenBaseHp} AutoMinerEarlyOnly={autoMinerEarlyOnly} DrillSocketsCount={drillSocketsCount} BeltRejectsDrill={beltRejectsDrill} CoreBase={coreBaseCost}+{coreBaseEss}E PrestigeNoQuest={prestigeNoQuest} P1Core={p1CoreCost}+{p1CoreEss}E P1T5={p1T5Cost} P1Washer={p1WasherCost} P1HpMult={p1HpMult:F2} P1DmgMult={p1DmgMult:F2}");
+            sb.AppendLine($"HCI_QA: Slot2Ok={sum2.Exists && sum2.PickaxeTier == 3} RecentSlot={recentSlot} DelSlot2Ok={!sum2AfterDel.Exists} SavedEvents={savedEvents} Fov85={fov85:F0} FovDef={fovDef:F0} SensDef={sensDef:F1} HelpToggleOk={helpOk}");
             sb.AppendLine($"PreHUD={preHud}");
             return sb.ToString();
         }

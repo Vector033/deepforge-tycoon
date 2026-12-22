@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using DeepCore.Audio;
 using DeepCore.Core;
 using DeepCore.Player;
 using TMPro;
@@ -109,6 +110,15 @@ namespace DeepCore.UI
         private Coroutine _milestoneRoutine;
         private Transform _camTransform;
 
+        // HCI Additions: [F1] Help Overlay + Auto-Save Feedback Pill
+        private GameObject _helpModalRoot;
+        private GameObject _saveToastRoot;
+        private TMP_Text _saveToastText;
+        private CanvasGroup _saveToastCg;
+        private Coroutine _saveToastRoutine;
+        public bool IsHelpOpen => _helpModalRoot != null && _helpModalRoot.activeSelf;
+        public int LastHelpClosedFrame { get; private set; } = -1;
+
         private void Awake()
         {
             Instance = this;
@@ -130,6 +140,7 @@ namespace DeepCore.UI
             gm.OnObjectiveChanged += HandleObjectiveChanged;
             gm.OnMilestone += HandleMilestone;
             gm.OnStatusAlert += HandleStatusAlert;
+            gm.OnGameSaved += HandleGameSaved;
 
             var qm = QuestManager.EnsureExists();
             qm.OnQuestUpdated += RefreshQuestChecklist;
@@ -148,6 +159,7 @@ namespace DeepCore.UI
                 gm.OnObjectiveChanged -= HandleObjectiveChanged;
                 gm.OnMilestone -= HandleMilestone;
                 gm.OnStatusAlert -= HandleStatusAlert;
+                gm.OnGameSaved -= HandleGameSaved;
             }
             if (QuestManager.Instance != null)
                 QuestManager.Instance.OnQuestUpdated -= RefreshQuestChecklist;
@@ -159,6 +171,7 @@ namespace DeepCore.UI
             EnsureV2HudWidgets();
             EnsureV3HudWidgets();
             EnsureV31HudWidgets();
+            EnsureHciHudWidgets();
             _displayedCash = gm.Cash;
             if (cashText != null) cashText.text = $"${_displayedCash:N0}";
             HandleForgeEssenceChanged(gm.ForgeEssence);
@@ -181,6 +194,11 @@ namespace DeepCore.UI
 
         private void Update()
         {
+            if (GameInput.WasHelpPressed())
+                ToggleHelpOverlay();
+            else if (IsHelpOpen && GameInput.WasPausePressed())
+                CloseHelpOverlay();
+
             if (SceneManager.GetActiveScene().name == GameManager.SceneDeepCoreOpenWorld)
             {
                 UpdateDepthPill();
@@ -310,6 +328,7 @@ namespace DeepCore.UI
                 int essence = gm != null ? gm.ForgeEssence : 0;
                 string[] shortTags = { "Washer", "Smelter", "Press", "Infuser", "Dupe", "Turbo", "Drill", "Core [WIN]" };
                 string[] effectTags = { "\u00D71.2", "\u00D71.35", "\u00D71.5", "\u00D71.6", "1\u21922", "+4s", "Early", "WIN" };
+                bool cb = gm != null && gm.ColorblindMode;
                 for (int i = 0; i < 8 && i < buildSlotFrames.Length; i++)
                 {
                     var spec = FactoryCatalog.GetByIndex(i);
@@ -323,7 +342,8 @@ namespace DeepCore.UI
                     {
                         string priceStr = mCost >= 1000 ? $"${(mCost / 1000f):0.#}k" : $"${mCost}";
                         string essStr = mEss > 0 ? $"+{mEss}\u2726" : effectTags[i];
-                        buildSlotLabels[i].text = $"[{i + 1}] {shortTags[i]}\n{priceStr} {essStr}";
+                        string cbMark = cb ? (afford ? "\u2713 " : "\u2715 ") : "";
+                        buildSlotLabels[i].text = $"{cbMark}[{i + 1}] {shortTags[i]}\n{priceStr} {essStr}";
                         buildSlotLabels[i].color = afford ? Palette.TextPrimary : Palette.TextMuted;
                     }
                 }
@@ -1130,7 +1150,7 @@ namespace DeepCore.UI
                     new Vector2(-28f, 24f), new Vector2(590f, 40f));
                 CornerBracketFrame.Attach(keybindStripRoot, Palette.BronzeBorder, 8f, 1.5f);
                 var kbTxt = CreateHudText("KeybindText", keybindStripRoot.transform,
-                    "[LMB] Combo   [Q] Dash   [E] Interact   [B] Build   [H] Recall   [Tab] Shop", 14f,
+                    "[LMB] Combo   [Q] Dash   [E] Interact   [B] Build   [H] Recall   [Tab] Shop   [F1] Help", 13.5f,
                     FontStyles.Bold, Palette.TextPrimary, TextAlignmentOptions.Center);
                 kbTxt.textWrappingMode = TextWrappingModes.NoWrap;
 
@@ -1200,6 +1220,108 @@ namespace DeepCore.UI
 
                 bossBarRoot.SetActive(false);
             }
+        }
+
+        private void EnsureHciHudWidgets()
+        {
+            Transform hudParent = transform.Find("HUDRoot") ?? transform;
+
+            if (_saveToastRoot == null)
+            {
+                _saveToastRoot = RuntimeUIHelper.CreateBox("AutoSaveToast", hudParent, Palette.ObsidianBg,
+                    new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
+                    new Vector2(28f, 170f), new Vector2(275f, 34f));
+                CornerBracketFrame.Attach(_saveToastRoot, Palette.Affordable, 8f, 1.5f);
+                _saveToastCg = _saveToastRoot.AddComponent<CanvasGroup>();
+                _saveToastText = RuntimeUIHelper.CreateText("SaveToastText", _saveToastRoot.transform,
+                    "\u2713 SAVED (SLOT 1)", 14, FontStyles.Bold, Palette.Affordable, TextAlignmentOptions.Center);
+                _saveToastRoot.SetActive(false);
+            }
+
+            if (_helpModalRoot == null)
+            {
+                _helpModalRoot = RuntimeUIHelper.CreateBox("HelpModalOverlay", transform, Palette.Scrim,
+                    Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+
+                var panel = RuntimeUIHelper.CreateBox("HelpModalPanel", _helpModalRoot.transform, Palette.ObsidianModal,
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                    Vector2.zero, new Vector2(780f, 610f));
+                CornerBracketFrame.Attach(panel, Palette.GlacialIce, 16f, 2f);
+
+                var hTitle = RuntimeUIHelper.CreateText("HelpTitle", panel.transform,
+                    "\u2726 DEEPCORE CONTROLS & GAME GUIDE [F1]", 26, FontStyles.Bold, Palette.BronzeBright, TextAlignmentOptions.Left);
+                hTitle.rectTransform.anchorMin = new Vector2(0f, 1f);
+                hTitle.rectTransform.anchorMax = new Vector2(1f, 1f);
+                hTitle.rectTransform.pivot = new Vector2(0.5f, 1f);
+                hTitle.rectTransform.anchoredPosition = new Vector2(0f, -20f);
+                hTitle.rectTransform.sizeDelta = new Vector2(-56f, 38f);
+
+                var closeBtn = RuntimeUIHelper.CreateButton("CloseHelpBtn", panel.transform, "CLOSE [ESC]", 16,
+                    Palette.BronzeGold, Palette.DarkInk,
+                    new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
+                    new Vector2(-24f, -20f), new Vector2(148f, 38f));
+                closeBtn.onClick.AddListener(CloseHelpOverlay);
+
+                var hBody = RuntimeUIHelper.CreateText("HelpBody", panel.transform,
+                    RuntimeUIHelper.GetFullGuideRichText(), 15.5f, FontStyles.Normal, Palette.TextPrimary, TextAlignmentOptions.TopLeft);
+                hBody.rectTransform.offsetMin = new Vector2(30f, 26f);
+                hBody.rectTransform.offsetMax = new Vector2(-30f, -74f);
+
+                _helpModalRoot.SetActive(false);
+            }
+        }
+
+        public void ToggleHelpOverlay()
+        {
+            EnsureHciHudWidgets();
+            if (IsHelpOpen) CloseHelpOverlay();
+            else OpenHelpOverlay();
+        }
+
+        public void OpenHelpOverlay()
+        {
+            EnsureHciHudWidgets();
+            if (_helpModalRoot == null) return;
+            ProceduralAudioManager.Instance?.PlayUIClick();
+            _helpModalRoot.transform.SetAsLastSibling();
+            _helpModalRoot.SetActive(true);
+            if (GameManager.Instance != null && GameManager.Instance.CurrentState == GameState.Playing)
+                GameManager.Instance.SetModalOverlayOpen(true);
+        }
+
+        public void CloseHelpOverlay()
+        {
+            if (_helpModalRoot == null || !_helpModalRoot.activeSelf) return;
+            ProceduralAudioManager.Instance?.PlayUIClick();
+            _helpModalRoot.SetActive(false);
+            LastHelpClosedFrame = Time.frameCount;
+            if (GameManager.Instance != null && GameManager.Instance.CurrentState == GameState.Playing)
+                GameManager.Instance.SetModalOverlayOpen(false);
+        }
+
+        private void HandleGameSaved(int slot, string timestamp)
+        {
+            EnsureHciHudWidgets();
+            if (_saveToastRoot == null || !gameObject.activeInHierarchy) return;
+            if (_saveToastText != null)
+                _saveToastText.text = $"\u2713 SAVED  SLOT {slot}  \u2022  {(string.IsNullOrEmpty(timestamp) ? "NOW" : timestamp)}";
+            if (_saveToastRoutine != null) StopCoroutine(_saveToastRoutine);
+            _saveToastRoutine = StartCoroutine(SaveToastRoutine());
+        }
+
+        private IEnumerator SaveToastRoutine()
+        {
+            _saveToastRoot.SetActive(true);
+            yield return Ease.Tween(0.18f, t =>
+            {
+                if (_saveToastCg != null) _saveToastCg.alpha = t;
+            }, Ease.OutCubic, true);
+            yield return new WaitForSecondsRealtime(1.6f);
+            yield return Ease.Tween(0.32f, t =>
+            {
+                if (_saveToastCg != null) _saveToastCg.alpha = 1f - t;
+            }, Ease.Linear, true);
+            if (_saveToastRoot != null) _saveToastRoot.SetActive(false);
         }
 
         private static GameObject CreateHudBox(string name, Transform parent, Color color,

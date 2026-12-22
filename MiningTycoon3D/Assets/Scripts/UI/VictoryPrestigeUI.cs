@@ -18,17 +18,44 @@ namespace DeepCore.UI
         [SerializeField] private Button prestigeButton;
         [SerializeField] private Button mainMenuButton;
 
+        private ConfirmModalDialog _prestigeConfirm;
+
         private void Awake()
         {
-            if (victoryRoot != null) victoryRoot.SetActive(false);
+            if (victoryRoot != null)
+            {
+                victoryRoot.SetActive(false);
+                _prestigeConfirm = new ConfirmModalDialog(victoryRoot.transform, "PrestigeConfirmModal");
+            }
 
             if (prestigeButton != null)
             {
                 prestigeButton.onClick.AddListener(() =>
                 {
                     ProceduralAudioManager.Instance?.PlayUIClick();
-                    if (victoryRoot != null) victoryRoot.SetActive(false);
-                    GameManager.Instance?.PrestigeAndRestart();
+                    var gm = GameManager.Instance;
+                    if (gm == null) return;
+                    if (_prestigeConfirm == null)
+                    {
+                        if (victoryRoot != null) victoryRoot.SetActive(false);
+                        gm.PrestigeAndRestart();
+                        return;
+                    }
+                    int nextPrestige = gm.PrestigeCount + 1;
+                    int nextCoreCost = Mathf.Max(50, Mathf.RoundToInt((FactoryCatalog.GetCost(BuildableMachineType.CoreExtractor) * Mathf.Pow(1.6f, nextPrestige)) / 50f) * 50);
+                    _prestigeConfirm.Show(
+                        $"ASCEND TO PRESTIGE {nextPrestige}?",
+                        $"• <b>Resets:</b> Cash, Pickaxes, Ores, Upgrades & Built Machines\n" +
+                        $"• <b>Keeps & Upgrades:</b> +{nextPrestige * 25}% permanent Ore Value\n" +
+                        $"• <b>Next Run Core Extractor:</b> ${nextCoreCost:N0} + 5\u2726\n" +
+                        $"• <b>Freeplay Mode:</b> Tutorial Quests disabled",
+                        "CONFIRM PRESTIGE",
+                        Palette.Affordable,
+                        () =>
+                        {
+                            if (victoryRoot != null) victoryRoot.SetActive(false);
+                            gm.PrestigeAndRestart();
+                        });
                 });
             }
 

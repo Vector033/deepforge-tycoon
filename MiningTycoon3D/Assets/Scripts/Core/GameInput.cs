@@ -135,6 +135,12 @@ namespace DeepCore.Core
             return kb != null ? kb.escapeKey.wasPressedThisFrame : Input.GetKeyDown(KeyCode.Escape);
         }
 
+        public static bool WasHelpPressed()
+        {
+            var kb = Keyboard.current;
+            return kb != null ? kb.f1Key.wasPressedThisFrame : Input.GetKeyDown(KeyCode.F1);
+        }
+
         public static float GetScrollDeltaY()
         {
             var mouse = Mouse.current;

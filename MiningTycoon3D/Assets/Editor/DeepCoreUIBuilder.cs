@@ -101,7 +101,7 @@ namespace DeepCore.Editor
                 new Vector2(48f, -536f), new Vector2(360f, 54f));
 
             var hintFoot = CreateText("ControlsHintFooter", scrim.transform,
-                "WASD Move | LMB Combo | [Q] Dash | [B] Build | [H] Recall | [Tab] Shop", 14,
+                "WASD Move | LMB Combo | [Q] Dash | [B] Build | [H] Recall | [Tab] Shop | [F1] Help", 14,
                 FontStyles.Normal, Palette.TextMuted, TextAlignmentOptions.BottomLeft);
             hintFoot.textWrappingMode = TextWrappingModes.NoWrap;
             SetRect(hintFoot.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f),
@@ -204,7 +204,7 @@ namespace DeepCore.Editor
             SetRect(objTxt.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
                 new Vector2(0f, -10f), new Vector2(-28f, 30f));
 
-            var ctrlHint = CreateText("ControlsHintText", topRight.transform, "[Tab] Shop  |  [Q] Dash  |  [B] Build  |  [Esc] Pause", 15,
+            var ctrlHint = CreateText("ControlsHintText", topRight.transform, "[Tab] Shop  |  [B] Build  |  [F1] Help  |  [Esc] Pause", 15,
                 FontStyles.Normal, Palette.BronzeGold, TextAlignmentOptions.Right);
             SetRect(ctrlHint.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
                 new Vector2(0f, -46f), new Vector2(-28f, 24f));

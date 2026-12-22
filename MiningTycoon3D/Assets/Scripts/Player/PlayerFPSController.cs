@@ -225,6 +225,8 @@ namespace DeepCore.Player
                 else return;
             }
 
+            if (GameManager.Instance != null)
+                _baseFov = GameManager.Instance.FieldOfView;
             float targetFov = _dashTimer > 0f ? (_baseFov + dashFovBoost) : _baseFov;
             _cam.fieldOfView = Mathf.Lerp(_cam.fieldOfView, targetFov, Time.deltaTime * 16f);
         }
