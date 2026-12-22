@@ -9,6 +9,11 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: Mat_IronOre
     second: {fileID: 2100000, guid: db0a1cc3385c4d945a3384520cc0a809, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_SandstoneGrass
+    second: {fileID: 2100000, guid: 134b4ec14b8fd254580eba3422d44636, type: 2}
   materials:
     materialImportMode: 2
     materialName: 1

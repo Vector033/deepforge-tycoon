@@ -15,6 +15,8 @@ namespace DeepCore.World
     {
         [Header("Ore Definition")]
         [SerializeField] private OreType oreType = OreType.Tin;
+        [SerializeField] private RockArchetype rockArchetype = RockArchetype.Pebble;
+        [SerializeField] private bool useArchetypeLoot = true;
         [SerializeField] private float maxHP = 30f;
         [SerializeField] private int overrideRequiredPower = -1;
         [SerializeField] private float respawnSeconds = 8f;
@@ -33,34 +35,55 @@ namespace DeepCore.World
 
         private float _currentHP;
         private bool _isDepleted;
+        private int _fractureStage; // 0=100%, 1=<=60%, 2=<=25%, 3=0%
         private Vector3 _baseWrapperScale = Vector3.one;
+        private Vector3 _baseWrapperLocalPos = Vector3.zero;
         private Renderer[] _renderers;
         private MaterialPropertyBlock _mpb;
         private Coroutine _hitAnimRoutine;
         private Coroutine _scannerRoutine;
         private Coroutine _respawnRoutine;
         private Transform _playerTransform;
+        private GameObject _worldHpRoot;
+        private TMP_Text _worldHpText;
+        private Transform _worldHpFill;
+        private Renderer _worldHpFillRenderer;
+        private static Mesh _sharedQuadMesh;
+        private static Material _sharedBarBgMat;
+        private static Material _sharedBarFillMat;
 
         private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
 
         public OreType Type => oreType;
+        public RockArchetype Archetype => rockArchetype;
         public float CurrentHP => _currentHP;
         public float MaxHP => maxHP;
         public bool IsDepleted => _isDepleted;
         public int RequiredPower => overrideRequiredPower > 0
             ? overrideRequiredPower
-            : OreCatalog.GetRequiredPower(oreType);
+            : (useArchetypeLoot ? OreCatalog.GetRequiredPower(rockArchetype) : OreCatalog.GetRequiredPower(oreType));
 
-        public string DisplayTitle => GameManager.Instance != null && GameManager.Instance.ColorblindMode
-            ? $"{OreCatalog.GetRarityGlyph(oreType)} {OreCatalog.GetDisplayName(oreType)}"
-            : OreCatalog.GetDisplayName(oreType);
+        public string DisplayTitle
+        {
+            get
+            {
+                string name = useArchetypeLoot ? OreCatalog.GetRockDisplayName(rockArchetype) : OreCatalog.GetDisplayName(oreType);
+                return GameManager.Instance != null && GameManager.Instance.ColorblindMode
+                    ? $"{OreCatalog.GetRarityGlyph(oreType)} {name}"
+                    : name;
+            }
+        }
 
         private void Awake()
         {
             if (visualWrapper == null && transform.childCount > 0)
                 visualWrapper = transform.GetChild(0);
             if (visualWrapper != null)
+            {
                 _baseWrapperScale = visualWrapper.localScale;
+                _baseWrapperLocalPos = visualWrapper.localPosition;
+            }
             if (nodeCollider == null)
                 nodeCollider = GetComponent<Collider>();
 
@@ -68,9 +91,12 @@ namespace DeepCore.World
                 ? visualWrapper.GetComponentsInChildren<Renderer>(true)
                 : GetComponentsInChildren<Renderer>(true);
             _mpb = new MaterialPropertyBlock();
+            if (rockArchetype == RockArchetype.Pebble && oreType != OreType.Tin && oreType != OreType.Copper)
+                rockArchetype = OreCatalog.GetRockArchetypeForOre(oreType);
             _currentHP = maxHP;
 
             EnsureChipParticles();
+            EnsureWorldHpBar();
             if (rarityBadgeText != null)
             {
                 OreCatalog.ApplyWorldOutline(rarityBadgeText, 0.11f);
@@ -110,10 +136,26 @@ namespace DeepCore.World
             if (_playerTransform == null && Camera.main != null)
                 _playerTransform = Camera.main.transform;
 
+            if (visualWrapper != null && !_isDepleted && _fractureStage == 2)
+            {
+                float wob = Mathf.Sin(Time.time * 28f) * 0.022f;
+                float pulse = 1.4f + Mathf.Sin(Time.time * 12f) * 0.6f;
+                visualWrapper.localPosition = _baseWrapperLocalPos + new Vector3(wob, 0f, -wob * 0.7f);
+                if (_hitAnimRoutine == null)
+                    SetEmissionBoost(OreCatalog.GetColor(oreType), pulse);
+            }
+            else if (visualWrapper != null && _fractureStage < 2 && _hitAnimRoutine == null)
+            {
+                visualWrapper.localPosition = _baseWrapperLocalPos;
+            }
+
             if (_playerTransform != null)
             {
                 if (rarityBadgeText != null && rarityBadgeText.gameObject.activeInHierarchy)
                     FaceCamera(rarityBadgeText.transform);
+
+                if (_worldHpRoot != null && _worldHpRoot.activeSelf)
+                    FaceCamera(_worldHpRoot.transform);
 
                 if (scannerBeaconRoot != null && scannerBeaconRoot.activeSelf)
                 {
@@ -130,10 +172,25 @@ namespace DeepCore.World
         public void Configure(OreType type, float hp, int reqPower = -1)
         {
             oreType = type;
+            rockArchetype = OreCatalog.GetRockArchetypeForOre(type);
             maxHP = hp;
             _currentHP = hp;
             overrideRequiredPower = reqPower;
             RefreshBadge();
+            RefreshWorldHpBar();
+        }
+
+        public void ConfigureArchetype(RockArchetype arch, OreType primaryOre, float? overrideHp = null, int reqPower = -1)
+        {
+            rockArchetype = arch;
+            oreType = primaryOre;
+            useArchetypeLoot = true;
+            var stats = OreCatalog.GetRockStats(arch);
+            maxHP = overrideHp ?? stats.hp;
+            _currentHP = maxHP;
+            overrideRequiredPower = reqPower > 0 ? reqPower : stats.requiredPower;
+            RefreshBadge();
+            RefreshWorldHpBar();
         }
 
         public bool CanMine(int pickaxePower) => !_isDepleted && pickaxePower >= RequiredPower;
@@ -144,19 +201,38 @@ namespace DeepCore.World
         /// <summary>
         /// Applies mining damage. Returns true if the ore shattered and granted an item.
         /// </summary>
-        public bool ApplyDamage(float damage, Vector3 hitPoint, bool fromExplosion = false)
+        public bool ApplyDamage(float damage, Vector3 hitPoint, bool fromExplosion = false, float luckBonus = 0f)
         {
             if (_isDepleted) return false;
 
             _currentHP = Mathf.Max(0f, _currentHP - damage);
+            UpdateFractureStage();
             PlayHitFeedback(hitPoint);
+            RefreshWorldHpBar();
 
             if (_currentHP <= 0f)
             {
-                Shatter(fromExplosion);
+                Shatter(fromExplosion, luckBonus);
                 return true;
             }
             return false;
+        }
+
+        private void UpdateFractureStage()
+        {
+            float ratio = maxHP > 0f ? _currentHP / maxHP : 0f;
+            int newStage = ratio <= 0f ? 3 : (ratio <= 0.25f ? 2 : (ratio <= 0.60f ? 1 : 0));
+            if (newStage > _fractureStage)
+            {
+                _fractureStage = newStage;
+                if (chipParticles != null && newStage < 3)
+                {
+                    chipParticles.transform.position = transform.position + Vector3.up * 0.65f;
+                    var main = chipParticles.main;
+                    main.startColor = OreCatalog.GetColor(oreType);
+                    chipParticles.Emit(newStage == 2 ? 12 : 7);
+                }
+            }
         }
 
         public void HighlightForScanner(float duration = 6f)
@@ -199,25 +275,37 @@ namespace DeepCore.World
                 yield return Ease.PunchScale(visualWrapper, _baseWrapperScale, 0.88f, 0.12f, false);
             else
                 yield return new WaitForSeconds(0.08f);
-            SetEmissionBoost(Palette.Clear, 0f);
+
+            if (_fractureStage == 1)
+                SetEmissionBoost(OreCatalog.GetColor(oreType), 0.55f);
+            else if (_fractureStage == 2)
+                SetEmissionBoost(OreCatalog.GetColor(oreType), 1.65f);
+            else
+                SetEmissionBoost(Palette.Clear, 0f);
+
+            _hitAnimRoutine = null;
         }
 
-        private void Shatter(bool fromExplosion)
+        private void Shatter(bool fromExplosion, float luckBonus = 0f)
         {
             _isDepleted = true;
-            ProceduralAudioManager.Instance?.PlayOreShatter();
+            _fractureStage = 3;
+            ProceduralAudioManager.Instance?.PlayOreShatter(transform.position);
+            QuestManager.EnsureExists().RecordRockMined(rockArchetype);
 
-            if (GameManager.Instance != null)
-                GameManager.Instance.TryAddOre(oreType);
+            OreType dropped = useArchetypeLoot ? OreCatalog.RollLoot(rockArchetype, luckBonus) : oreType;
+            OreMagnetChunk.SpawnBurst(transform.position, dropped, visualCount: 3, grantCount: 1);
 
             if (scannerBeaconRoot != null)
                 scannerBeaconRoot.SetActive(false);
+            if (_worldHpRoot != null)
+                _worldHpRoot.SetActive(false);
 
             if (chipParticles != null)
             {
                 chipParticles.transform.position = transform.position + Vector3.up * 0.6f;
                 var main = chipParticles.main;
-                main.startColor = OreCatalog.GetColor(oreType);
+                main.startColor = OreCatalog.GetColor(dropped);
                 chipParticles.Emit(fromExplosion ? 18 : 12);
             }
 
@@ -241,14 +329,17 @@ namespace DeepCore.World
 
             _currentHP = maxHP;
             _isDepleted = false;
+            _fractureStage = 0;
             SetEmissionBoost(Palette.Clear, 0f);
             if (nodeCollider != null) nodeCollider.enabled = true;
             if (visualWrapper != null)
             {
                 visualWrapper.gameObject.SetActive(true);
                 visualWrapper.localScale = _baseWrapperScale;
+                visualWrapper.localPosition = _baseWrapperLocalPos;
             }
             RefreshBadge();
+            RefreshWorldHpBar();
         }
 
         private IEnumerator DepleteAndRespawnRoutine()
@@ -268,11 +359,14 @@ namespace DeepCore.World
 
             _currentHP = maxHP;
             _isDepleted = false;
+            _fractureStage = 0;
+            SetEmissionBoost(Palette.Clear, 0f);
             if (nodeCollider != null) nodeCollider.enabled = true;
 
             if (visualWrapper != null)
             {
                 visualWrapper.gameObject.SetActive(true);
+                visualWrapper.localPosition = _baseWrapperLocalPos;
                 yield return Ease.Tween(0.28f, t =>
                 {
                     if (visualWrapper != null)
@@ -281,6 +375,7 @@ namespace DeepCore.World
                 visualWrapper.localScale = _baseWrapperScale;
             }
             RefreshBadge();
+            RefreshWorldHpBar();
         }
 
         private IEnumerator ScannerHighlightRoutine(float duration)
@@ -363,6 +458,92 @@ namespace DeepCore.World
             dir.y = 0f;
             if (dir.sqrMagnitude > 0.001f)
                 target.rotation = Quaternion.LookRotation(dir);
+        }
+
+        private void EnsureWorldHpBar()
+        {
+            if (_worldHpRoot != null) return;
+            _worldHpRoot = new GameObject("ForgeWorldHpBar");
+            _worldHpRoot.transform.SetParent(transform, false);
+            _worldHpRoot.transform.localPosition = new Vector3(0f, 1.85f, 0f);
+
+            var txtGo = new GameObject("Label");
+            txtGo.transform.SetParent(_worldHpRoot.transform, false);
+            txtGo.transform.localPosition = new Vector3(0f, 0.22f, 0f);
+            _worldHpText = txtGo.AddComponent<TextMeshPro>();
+            _worldHpText.fontSize = 1.25f;
+            _worldHpText.alignment = TextAlignmentOptions.Center;
+            _worldHpText.fontStyle = FontStyles.Bold;
+            _worldHpText.textWrappingMode = TextWrappingModes.NoWrap;
+            var rt = txtGo.GetComponent<RectTransform>();
+            if (rt != null) rt.sizeDelta = new Vector2(4.0f, 0.9f);
+            OreCatalog.ApplyWorldOutline(_worldHpText, 0.10f);
+            WorldPillBackdrop.Attach(_worldHpText, 0.34f, 0.14f, 1.3f);
+
+            if (_sharedQuadMesh == null)
+            {
+                var tmp = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                _sharedQuadMesh = tmp.GetComponent<MeshFilter>().sharedMesh;
+                Destroy(tmp);
+            }
+            if (_sharedBarBgMat == null)
+            {
+                var sh = Shader.Find("Universal Render Pipeline/Unlit");
+                _sharedBarBgMat = new Material(sh) { name = "Mat_WorldHpBg" };
+                _sharedBarBgMat.SetColor(BaseColorId, Palette.ObsidianBg);
+            }
+            if (_sharedBarFillMat == null)
+            {
+                var sh = Shader.Find("Universal Render Pipeline/Unlit");
+                _sharedBarFillMat = new Material(sh) { name = "Mat_WorldHpFill" };
+                _sharedBarFillMat.SetColor(BaseColorId, Palette.BronzeBright);
+            }
+
+            var bgGo = new GameObject("BarBg");
+            bgGo.transform.SetParent(_worldHpRoot.transform, false);
+            bgGo.transform.localPosition = new Vector3(0f, 0f, 0.02f);
+            bgGo.transform.localScale = new Vector3(1.5f, 0.10f, 1f);
+            bgGo.AddComponent<MeshFilter>().sharedMesh = _sharedQuadMesh;
+            bgGo.AddComponent<MeshRenderer>().sharedMaterial = _sharedBarBgMat;
+
+            var fillGo = new GameObject("BarFill");
+            fillGo.transform.SetParent(_worldHpRoot.transform, false);
+            fillGo.transform.localPosition = new Vector3(0f, 0f, 0f);
+            fillGo.transform.localScale = new Vector3(1.46f, 0.07f, 1f);
+            fillGo.AddComponent<MeshFilter>().sharedMesh = _sharedQuadMesh;
+            _worldHpFillRenderer = fillGo.AddComponent<MeshRenderer>();
+            _worldHpFillRenderer.sharedMaterial = _sharedBarFillMat;
+            _worldHpFill = fillGo.transform;
+
+            _worldHpRoot.SetActive(false);
+        }
+
+        private void RefreshWorldHpBar()
+        {
+            if (_worldHpRoot == null) return;
+            bool damaged = !_isDepleted && _currentHP < maxHP - 0.01f;
+            _worldHpRoot.SetActive(damaged);
+            if (!damaged) return;
+
+            float ratio = maxHP > 0f ? Mathf.Clamp01(_currentHP / maxHP) : 0f;
+            string glyph = (GameManager.Instance != null && GameManager.Instance.ColorblindMode)
+                ? $"{OreCatalog.GetRarityGlyph(oreType)} "
+                : "";
+            string rockTitle = useArchetypeLoot ? OreCatalog.GetRockDisplayName(rockArchetype) : OreCatalog.GetDisplayName(oreType);
+
+            if (_worldHpText != null)
+            {
+                _worldHpText.color = Palette.TextPrimary;
+                _worldHpText.text = $"{glyph}{rockTitle}  {Mathf.CeilToInt(_currentHP)} HP\nv";
+            }
+
+            if (_worldHpFill != null)
+            {
+                float fullW = 1.46f;
+                float w = Mathf.Max(0.02f, fullW * ratio);
+                _worldHpFill.localScale = new Vector3(w, 0.07f, 1f);
+                _worldHpFill.localPosition = new Vector3(-(fullW - w) * 0.5f, 0f, 0f);
+            }
         }
     }
 }

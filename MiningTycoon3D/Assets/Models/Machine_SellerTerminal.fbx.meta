@@ -12,6 +12,21 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Mat_ArcaneRuneMetal
+    second: {fileID: 2100000, guid: 8e9f0b5755a227d4ea4314796d555c27, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_BronzeGold
+    second: {fileID: 2100000, guid: f421df6e27c629944ab5f20853a754f6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_CobaltEmissive
+    second: {fileID: 2100000, guid: 0d85f6e5b6994db47b3aa80f6493489f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Mat_DarkBelt
     second: {fileID: 2100000, guid: 51bab8c884a5c854ab368c1e87dc4e31, type: 2}
   - first:
@@ -19,6 +34,11 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: Mat_EmeraldScreen
     second: {fileID: 2100000, guid: d287a50520d7b1942b27a8ebaef0b0a7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_HammeredSteel
+    second: {fileID: 2100000, guid: ca8745851e6f05545babadacdee888eb, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule

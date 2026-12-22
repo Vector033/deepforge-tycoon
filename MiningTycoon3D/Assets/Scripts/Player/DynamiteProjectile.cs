@@ -43,7 +43,7 @@ namespace DeepCore.Player
                 _visualWrapper = transform.GetChild(0);
 
             CreateFuseRing(fuseRingMaterial);
-            ProceduralAudioManager.Instance?.PlayDynamiteFuse();
+            ProceduralAudioManager.Instance?.PlayDynamiteFuse(transform.position);
             StartCoroutine(FuseRoutine());
         }
 
@@ -95,7 +95,7 @@ namespace DeepCore.Player
             if (_detonated) return;
             _detonated = true;
 
-            ProceduralAudioManager.Instance?.PlayDynamiteBoom();
+            ProceduralAudioManager.Instance?.PlayDynamiteBoom(transform.position);
             _playerCam?.TriggerCameraShake(0.22f, 0.25f);
             SpawnExplosionVfx();
 

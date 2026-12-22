@@ -102,6 +102,8 @@ namespace DeepCore.Tycoon
         public bool AcceptsMachine(BuildableMachineType type)
         {
             if (type == BuildableMachineType.None) return false;
+            if (type == BuildableMachineType.BiomeAutoMiner)
+                return restrictedType == BuildableMachineType.BiomeAutoMiner;
             return allowAllMachines || restrictedType == BuildableMachineType.None || restrictedType == type;
         }
 
@@ -157,9 +159,13 @@ namespace DeepCore.Tycoon
             if (GameManager.Instance == null || newType == BuildableMachineType.None) return false;
             if (!AcceptsMachine(newType)) return false;
 
-            int refund = BuiltType != BuildableMachineType.None ? FactoryCatalog.GetCost(BuiltType) : 0;
-            int newCost = FactoryCatalog.GetCost(newType);
-            return (GameManager.Instance.Cash + refund) >= newCost;
+            var gm = GameManager.Instance;
+            int cost = gm.GetScaledMachineCost(newType);
+            int essCost = gm.GetScaledMachineEssenceCost(newType);
+            int refund = BuiltType != BuildableMachineType.None ? gm.GetScaledMachineCost(BuiltType) : 0;
+            bool cashOk = (gm.Cash + refund) >= cost;
+            bool essenceOk = gm.ForgeEssence >= essCost;
+            return cashOk && essenceOk;
         }
 
         public bool TryBuildOrReplace(BuildableMachineType newType, FactoryBuildManager manager)
@@ -168,7 +174,10 @@ namespace DeepCore.Tycoon
             if (!AcceptsMachine(newType))
             {
                 ProceduralAudioManager.Instance?.PlayBuzzerError();
-                GameManager.Instance.RaiseStatusAlert($"Socket {socketId} only accepts {restrictedType}!");
+                string err = newType == BuildableMachineType.BiomeAutoMiner
+                    ? "Auto-Miner can only be built on the 2 West Side Drill Sockets!"
+                    : $"Socket {socketId} only accepts {restrictedType}!";
+                GameManager.Instance.RaiseStatusAlert(err);
                 return false;
             }
 
@@ -179,8 +188,18 @@ namespace DeepCore.Tycoon
             }
 
             var spec = FactoryCatalog.GetSpec(newType);
-            int refund = BuiltType != BuildableMachineType.None ? FactoryCatalog.GetCost(BuiltType) : 0;
-            int netDelta = spec.Cost - refund;
+            int newCost = GameManager.Instance.GetScaledMachineCost(newType);
+            int essCost = GameManager.Instance.GetScaledMachineEssenceCost(newType);
+            if (GameManager.Instance.ForgeEssence < essCost)
+            {
+                ProceduralAudioManager.Instance?.PlayBuzzerError();
+                int needEss = essCost - GameManager.Instance.ForgeEssence;
+                GameManager.Instance.RaiseStatusAlert($"Need {needEss} more Forge Essence (\u2726) for {spec.DisplayName}!");
+                return false;
+            }
+
+            int refund = BuiltType != BuildableMachineType.None ? GameManager.Instance.GetScaledMachineCost(BuiltType) : 0;
+            int netDelta = newCost - refund;
 
             if (GameManager.Instance.Cash < netDelta)
             {
@@ -193,15 +212,17 @@ namespace DeepCore.Tycoon
             if (refund > 0)
                 GameManager.Instance.AddCash(refund);
 
-            if (!GameManager.Instance.TrySpendCash(spec.Cost))
+            if (!GameManager.Instance.TrySpendCash(newCost))
                 return false;
+            if (essCost > 0)
+                GameManager.Instance.TrySpendForgeEssence(essCost);
 
             ClearBuiltMachine();
             SpawnMachine(newType, manager, immediate: false);
             GameManager.Instance.SetSocketMachine(socketId, newType);
             GameManager.Instance.MarkUnlocked("Training_Built");
 
-            ProceduralAudioManager.Instance?.PlayBuildPlace();
+            ProceduralAudioManager.Instance?.PlayBuildPlace(transform.position);
             SpawnBuildSparks(spec.IsVictoryMachine ? Palette.Unobtainium : Palette.Affordable);
 
             if (spec.IsVictoryMachine)
@@ -219,13 +240,13 @@ namespace DeepCore.Tycoon
                 return false;
 
             var oldSpec = FactoryCatalog.GetSpec(BuiltType);
-            int refund = oldSpec.Cost;
+            int refund = GameManager.Instance.GetScaledMachineCost(BuiltType);
 
             ClearBuiltMachine();
             GameManager.Instance.AddCash(refund);
             GameManager.Instance.SetSocketMachine(socketId, BuildableMachineType.None);
 
-            ProceduralAudioManager.Instance?.PlayBuildDemolish();
+            ProceduralAudioManager.Instance?.PlayBuildDemolish(transform.position);
             SpawnBuildSparks(Palette.Amber);
             HUDController.Instance?.SpawnFloatingCash(mountPoint.position + Vector3.up * 1.4f, refund);
             GameManager.Instance.RaiseStatusAlert($"Demolished {oldSpec.DisplayName} (+${refund:N0} 100% Refund)");
@@ -237,35 +258,47 @@ namespace DeepCore.Tycoon
 
         public string GetHoverPrompt(BuildableMachineType selected, bool demolishMode)
         {
+            var gm = GameManager.Instance;
             if (demolishMode)
             {
                 if (BuiltType == BuildableMachineType.None)
                     return $"Socket {socketId} (Empty)";
                 var oldSpec = FactoryCatalog.GetSpec(BuiltType);
-                return $"[Click] Demolish {oldSpec.DisplayName} (+${oldSpec.Cost:N0} Refund)";
+                int demolRefund = gm != null ? gm.GetScaledMachineCost(BuiltType) : oldSpec.Cost;
+                return $"[Click] Demolish {oldSpec.DisplayName} (+${demolRefund:N0} Refund)";
             }
 
             var spec = FactoryCatalog.GetSpec(selected);
+            if (!AcceptsMachine(selected))
+            {
+                return selected == BuildableMachineType.BiomeAutoMiner
+                    ? "[INVALID] Auto-Miner only fits the 2 West Side Drill Sockets"
+                    : $"[INVALID] Socket {socketId} only accepts {restrictedType}";
+            }
             if (BuiltType == selected)
                 return $"{spec.DisplayName} Built (Press [X] + Click to Demolish)";
 
+            int selCost = gm != null ? gm.GetScaledMachineCost(selected) : spec.Cost;
+            int selEss = gm != null ? gm.GetScaledMachineEssenceCost(selected) : spec.EssenceCost;
+
             if (BuiltType != BuildableMachineType.None)
             {
-                int refund = FactoryCatalog.GetCost(BuiltType);
-                int net = spec.Cost - refund;
+                int refund = gm != null ? gm.GetScaledMachineCost(BuiltType) : FactoryCatalog.GetCost(BuiltType);
+                int net = selCost - refund;
                 return net >= 0
                     ? $"[Click] Replace with {spec.DisplayName} (Net ${net:N0})"
                     : $"[Click] Replace with {spec.DisplayName} (+${-net:N0} Refund)";
             }
 
-            return $"[Click] Build {spec.DisplayName} (${spec.Cost:N0} | {spec.EffectLabel})";
+            string essNote = selEss > 0 ? $" + {selEss}\u2726" : "";
+            return $"[Click] Build {spec.DisplayName} (${selCost:N0}{essNote} | {spec.EffectLabel})";
         }
 
         private void RestoreFromSave()
         {
             if (GameManager.Instance == null) return;
             var savedType = GameManager.Instance.GetSocketMachine(socketId);
-            if (savedType != BuildableMachineType.None)
+            if (savedType != BuildableMachineType.None && AcceptsMachine(savedType))
             {
                 var manager = FactoryBuildManager.Instance;
                 SpawnMachine(savedType, manager, immediate: true);
@@ -411,8 +444,9 @@ namespace DeepCore.Tycoon
             else
             {
                 var spec = FactoryCatalog.GetSpec(BuiltType);
+                int refund = GameManager.Instance != null ? GameManager.Instance.GetScaledMachineCost(BuiltType) : spec.Cost;
                 billboardText.color = Palette.Affordable;
-                billboardText.text = $"{spec.DisplayName} ({spec.EffectLabel})\n[X] Refund ${spec.Cost:N0}";
+                billboardText.text = $"{spec.DisplayName} ({spec.EffectLabel})\n[X] Refund ${refund:N0}";
                 billboardText.transform.localPosition = new Vector3(0f, 2.35f, 0f);
             }
         }
@@ -474,8 +508,9 @@ namespace DeepCore.Tycoon
 
         private static Transform FindAnimWrapper(Transform root, BuildableMachineType type)
         {
-            if (type == BuildableMachineType.Splitter) return root.Find("Splitter_Prism");
-            if (type == BuildableMachineType.AutoMiner) return root.Find("AutoMiner_Auger");
+            if (type == BuildableMachineType.QuantumDuplicator) return root.Find("Duplicator_Prism");
+            if (type == BuildableMachineType.CryoRuneInfuser) return root.Find("Infuser_Emitter");
+            if (type == BuildableMachineType.BiomeAutoMiner) return root.Find("AutoMiner_Auger");
             if (type == BuildableMachineType.CoreExtractor) return root.Find("Core_Crystal");
             return null;
         }
@@ -504,11 +539,13 @@ namespace DeepCore.Tycoon
             {
                 Color c = type switch
                 {
-                    BuildableMachineType.Cleaner => Palette.Cobalt,
-                    BuildableMachineType.Smelter => Palette.Magma,
-                    BuildableMachineType.Splitter => Palette.Crystal,
-                    BuildableMachineType.TurboBoost => Palette.Amber,
-                    BuildableMachineType.AutoMiner => Palette.Uranium,
+                    BuildableMachineType.OreWasher => Palette.Cobalt,
+                    BuildableMachineType.BlastSmelter => Palette.Magma,
+                    BuildableMachineType.ForgePress => Palette.BronzeGold,
+                    BuildableMachineType.CryoRuneInfuser => Palette.GlacialIce,
+                    BuildableMachineType.QuantumDuplicator => Palette.Crystal,
+                    BuildableMachineType.TurboRoller => Palette.Amber,
+                    BuildableMachineType.BiomeAutoMiner => Palette.Uranium,
                     BuildableMachineType.CoreExtractor => Palette.Unobtainium,
                     _ => Palette.Steel
                 };

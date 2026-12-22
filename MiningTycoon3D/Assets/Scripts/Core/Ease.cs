@@ -12,6 +12,12 @@ namespace DeepCore.Core
     {
         public static float Linear(float t) => Mathf.Clamp01(t);
 
+        public static float InQuad(float t)
+        {
+            t = Mathf.Clamp01(t);
+            return t * t;
+        }
+
         public static float OutCubic(float t)
         {
             t = Mathf.Clamp01(t);

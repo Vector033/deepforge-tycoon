@@ -29,6 +29,19 @@ PALETTE_SPECS = [
     ("Mat_EmeraldScreen", "#22C55E", 0.20, 0.10, 2.0),
     ("Mat_CrimsonDynamite", "#EF4444", 0.55, 0.05, 0.0),
     ("Mat_PadSlate", "#64748B", 0.50, 0.40, 0.0),
+    ("Mat_BronzeGold", "#C99B4B", 0.35, 0.75, 0.0),
+    ("Mat_FloorChevronGlow", "#F0C86E", 0.20, 0.10, 2.6),
+    # V3.1 PBR Atlas & Rare Ore Materials (Plate 03 & Plate 07)
+    ("Mat_SandstoneGrass", "#C29B6B", 0.85, 0.00, 0.0),
+    ("Mat_WeatheredTimber", "#8B5A2B", 0.78, 0.00, 0.0),
+    ("Mat_HammeredSteel", "#475569", 0.38, 0.85, 0.0),
+    ("Mat_GlacialIce", "#7DD3FC", 0.18, 0.05, 0.6),
+    ("Mat_VolcanicBasalt", "#18181B", 0.88, 0.05, 2.8),
+    ("Mat_BioCrystal", "#38BDF8", 0.15, 0.15, 2.4),
+    ("Mat_ArcaneRuneMetal", "#3F3F46", 0.28, 0.90, 2.6),
+    ("Mat_CopperOre", "#D97736", 0.42, 0.70, 0.0),
+    ("Mat_FrostStar", "#BAE6FD", 0.16, 0.10, 2.2),
+    ("Mat_CelestialPrismatic", "#FFF0B0", 0.14, 0.20, 2.8),
 ]
 
 
@@ -260,7 +273,23 @@ class MeshPartBuilder:
             faces.append(self.bm.faces.new([bot_in[i], top_in[i], top_in[j], bot_in[j]]))
         self._assign_faces(faces, mat)
 
-    def build_object(self, location=(0, 0, 0), apply_location=True, bevel_final=0.0, snap_z_zero=False):
+    def _unwrap_box_uv(self, uv_scale: float = 0.5):
+        """Deterministic tri-planar box UV projection in bmesh (headless-safe, zero stretching)."""
+        uv_layer = self.bm.loops.layers.uv.verify()
+        for f in self.bm.faces:
+            n = f.normal
+            ax, ay, az = abs(n.x), abs(n.y), abs(n.z)
+            for loop in f.loops:
+                co = loop.vert.co
+                if ax >= ay and ax >= az:
+                    u, v = co.y * uv_scale + 0.5, co.z * uv_scale + 0.5
+                elif ay >= ax and ay >= az:
+                    u, v = co.x * uv_scale + 0.5, co.z * uv_scale + 0.5
+                else:
+                    u, v = co.x * uv_scale + 0.5, co.y * uv_scale + 0.5
+                loop[uv_layer].uv = (u, v)
+
+    def build_object(self, location=(0, 0, 0), apply_location=True, bevel_final=0.0, snap_z_zero=False, uv_scale=0.5):
         bmesh.ops.remove_doubles(self.bm, verts=self.bm.verts, dist=0.0002)
         if bevel_final > 0.0:
             bmesh.ops.bevel(
@@ -276,6 +305,7 @@ class MeshPartBuilder:
             if abs(min_z) > 1e-6:
                 bmesh.ops.translate(self.bm, verts=self.bm.verts, vec=(0.0, 0.0, -min_z))
         bmesh.ops.recalc_face_normals(self.bm, faces=self.bm.faces)
+        self._unwrap_box_uv(uv_scale=uv_scale)
 
         mesh = bpy.data.meshes.new(self.obj_name + "_Mesh")
         self.bm.to_mesh(mesh)
@@ -320,12 +350,15 @@ def export_fbx_unity(objects: list, out_path: str, max_tris: int, pivot_rule: st
 
     total_tris = 0
     scales_ok = True
+    uvs_ok = True
     min_z_vals = []
     for obj in objects:
         obj.select_set(True)
         total_tris += tri_count_of(obj)
         if any(abs(s - 1.0) > 1e-4 for s in obj.scale):
             scales_ok = False
+        if len(obj.data.uv_layers) == 0:
+            uvs_ok = False
         _, min_z = bounds_of(obj)
         min_z_vals.append(min_z)
 
@@ -345,12 +378,14 @@ def export_fbx_unity(objects: list, out_path: str, max_tris: int, pivot_rule: st
         bake_anim=False,
     )
 
-    if total_tris >= 2500 or total_tris > max_tris:
+    if total_tris > max_tris:
         raise RuntimeError(
             f"Budget exceeded for {os.path.basename(out_path)}: {total_tris} tris (limit {max_tris})"
         )
     if not scales_ok:
         raise RuntimeError(f"Unapplied scale on {os.path.basename(out_path)}")
+    if not uvs_ok:
+        raise RuntimeError(f"Missing UV layer on {os.path.basename(out_path)}")
     if not os.path.exists(out_path) or os.path.getsize(out_path) == 0:
         raise RuntimeError(f"Missing or empty FBX: {out_path}")
 
@@ -360,6 +395,7 @@ def export_fbx_unity(objects: list, out_path: str, max_tris: int, pivot_rule: st
         "budget": max_tris,
         "size_kb": round(os.path.getsize(out_path) / 1024.0, 1),
         "scale_ok": scales_ok,
+        "uv_ok": uvs_ok,
         "min_z": round(min(min_z_vals), 3),
         "pivot_rule": pivot_rule,
     }

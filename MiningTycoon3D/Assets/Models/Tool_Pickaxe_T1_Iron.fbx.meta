@@ -7,6 +7,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Mat_HammeredSteel
+    second: {fileID: 2100000, guid: ca8745851e6f05545babadacdee888eb, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Mat_Steel
     second: {fileID: 2100000, guid: 3652f3369cc90f44b82743e9b6658a6e, type: 2}
   - first:
@@ -19,6 +24,11 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: Mat_TinOre
     second: {fileID: 2100000, guid: 6e2dfe9a2d0809c47a33559738ed6ca3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_WeatheredTimber
+    second: {fileID: 2100000, guid: e50ca2249efe6b844a2960f67beff68e, type: 2}
   materials:
     materialImportMode: 2
     materialName: 1

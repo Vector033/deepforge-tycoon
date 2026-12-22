@@ -121,7 +121,7 @@ namespace DeepCore.UI
             for (int i = 0; i < tabButtonImages.Length; i++)
             {
                 if (tabButtonImages[i] != null)
-                    tabButtonImages[i].color = (i == _activeTab) ? Palette.Amber : Palette.CardBg;
+                    tabButtonImages[i].color = (i == _activeTab) ? Palette.BronzeGold : Palette.ObsidianCard;
             }
 
             RefreshCards();
@@ -147,20 +147,53 @@ namespace DeepCore.UI
 
         private void PopulateGearTab(GameManager gm)
         {
-            SetupCard(0,
-                "Crystal Pickaxe (T2)",
-                "Power 25 — Mines Cobalt & Crystal veins",
-                300,
-                gm.PickaxeTier >= 2,
-                () => { if (!gm.TryBuyPickaxeT2()) ProceduralAudioManager.Instance?.PlayBuzzerError(); });
+            // Card 0: Progressive T1 -> T5 Shop Pickaxes
+            if (gm.PickaxeTier < 5)
+            {
+                int nextTier = Mathf.Clamp(gm.PickaxeTier + 1, 2, 5);
+                var spec = PickaxeCatalog.GetSpec(nextTier);
+                SetupCard(0,
+                    $"T{nextTier} {spec.Name}",
+                    $"Power {spec.Power} \u2014 {spec.BonusDesc}",
+                    gm.GetScaledPickaxeCost(nextTier),
+                    false,
+                    () => { if (!gm.TryBuyNextPickaxeTier()) ProceduralAudioManager.Instance?.PlayBuzzerError(); });
+            }
+            else
+            {
+                var t5 = PickaxeCatalog.GetSpec(5);
+                SetupCard(0,
+                    $"T5 {t5.Name}",
+                    $"All Shop Pickaxes Owned (T1\u2013T5) | Power {t5.Power}",
+                    gm.GetScaledPickaxeCost(5),
+                    true,
+                    null);
+            }
 
-            SetupCard(1,
-                "Core Pickaxe (T3)",
-                "Power 80 — Mines Uranium & Unobtainium",
-                1800,
-                gm.PickaxeTier >= 3,
-                () => { if (!gm.TryBuyPickaxeT3()) ProceduralAudioManager.Instance?.PlayBuzzerError(); });
+            // Card 1: T6 Fallen Forge Altar Relic Status & Active Tool Mastery
+            var cur = PickaxeCatalog.GetSpec(gm.PickaxeTier);
+            int relicCash = gm.GetScaledRelicCashCost();
+            int relicEss = gm.GetScaledRelicEssenceCost();
+            if (gm.UnlockedRelicPickaxe)
+            {
+                SetupCard(1,
+                    "T6 Heavenly Core Relic",
+                    $"Equipped: Power {cur.Power} | {cur.BonusDesc}",
+                    0,
+                    true,
+                    null);
+            }
+            else
+            {
+                SetupCard(1,
+                    "T6 Relic (Fallen Forge Altar)",
+                    $"Active: T{gm.PickaxeTier} ({cur.Power} PWR). Needs Ice Golem + T5 Pickaxe + ${relicCash:N0} + {relicEss}\u2726 at Altar!",
+                    relicCash,
+                    true,
+                    null);
+            }
 
+            // Card 2: Backpack Expansion
             int bpCost = gm.GetNextBackpackCost();
             bool bpMaxed = bpCost <= 0;
             string bpDesc = bpMaxed
@@ -180,21 +213,21 @@ namespace DeepCore.UI
             SetupCard(0,
                 "Dynamite Pack x3",
                 $"Owned: {gm.DynamiteCount} — AoE mining & Cracked Wall breach",
-                120,
+                gm.GetScaledShopCost(250),
                 false,
                 () => { if (!gm.TryBuyDynamitePack()) ProceduralAudioManager.Instance?.PlayBuzzerError(); });
 
             SetupCard(1,
                 "Blast Radius+",
                 "Increases Dynamite explosion radius (3.5m -> 5.5m)",
-                450,
+                gm.GetScaledShopCost(1200),
                 gm.BlastRadiusTier >= 1,
                 () => { if (!gm.TryBuyBlastRadiusUpgrade()) ProceduralAudioManager.Instance?.PlayBuzzerError(); });
 
             SetupCard(2,
                 "Quick Fuse & Cooldown",
                 "Faster detonation (2.0s -> 1.2s) & half cooldown",
-                900,
+                gm.GetScaledShopCost(2400),
                 gm.FuseCooldownTier >= 1,
                 () => { if (!gm.TryBuyFuseCooldownUpgrade()) ProceduralAudioManager.Instance?.PlayBuzzerError(); });
         }
@@ -204,21 +237,21 @@ namespace DeepCore.UI
             SetupCard(0,
                 "Scanner Range+",
                 "Doubles [3] Ore Scanner radius (20m -> 40m)",
-                250,
+                gm.GetScaledShopCost(600),
                 gm.ScannerRangeTier >= 1,
                 () => { if (!gm.TryBuyScannerRangeUpgrade()) ProceduralAudioManager.Instance?.PlayBuzzerError(); });
 
             SetupCard(1,
                 "Conveyor Speed+",
                 "Accelerates all refinery conveyor belts by 1.5x",
-                400,
+                gm.GetScaledShopCost(1200),
                 gm.ConveyorSpeedTier >= 1,
                 () => { if (!gm.TryBuyConveyorSpeedUpgrade()) ProceduralAudioManager.Instance?.PlayBuzzerError(); });
 
             SetupCard(2,
                 "Auto-Sell Bonus+",
                 "Adds +25% market value to every refined ore sold",
-                1200,
+                gm.GetScaledShopCost(3500),
                 gm.AutoSellBonusTier >= 1,
                 () => { if (!gm.TryBuyAutoSellBonusUpgrade()) ProceduralAudioManager.Instance?.PlayBuzzerError(); });
         }

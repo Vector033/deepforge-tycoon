@@ -44,6 +44,11 @@ namespace DeepCore.Core
             public int totalEarned;
             public int oresMined;
             public int monstersDefeated;
+            public int forgeEssence;
+            public int deepestUnlockedZone;
+            public bool defeatedIceGolem;
+            public bool defeatedForgeQueen;
+            public bool unlockedRelicPickaxe;
             public int pickaxeTier = 1;
             public int backpackTier;
             public int dynamiteCount = 2;
@@ -67,10 +72,15 @@ namespace DeepCore.Core
         public int TotalEarned { get; private set; }
         public int OresMined { get; private set; }
         public int MonstersDefeated { get; private set; }
+        public int ForgeEssence { get; private set; }
+        public int DeepestUnlockedZone { get; private set; }
+        public bool DefeatedIceGolem { get; private set; }
+        public bool DefeatedForgeQueen { get; private set; }
+        public bool UnlockedRelicPickaxe { get; private set; }
         public float PlayerHealth { get; private set; } = MaxPlayerHealth;
         public float RunStartTime { get; private set; }
 
-        public int PickaxeTier { get; private set; } = 1;        // 1=Iron(10), 2=Crystal(25), 3=Core(80)
+        public int PickaxeTier { get; private set; } = 1;        // 1..6 (10, 22, 40, 65, 95, 140)
         public int BackpackTier { get; private set; }            // 0=8, 1=16, 2=32, 3=64
         public int DynamiteCount { get; private set; } = 2;
         public int BlastRadiusTier { get; private set; }         // 0=3.5m, 1=5.5m
@@ -94,7 +104,11 @@ namespace DeepCore.Core
 
         // --- Events ---
         public event Action<int> OnCashChanged;
+        public event Action<int> OnForgeEssenceChanged;
         public event Action<int, int> OnBackpackChanged;
+        public event Action<OreType> OnOreAdded;
+        public event Action OnMonsterDefeatedEvent;
+        public event Action<int> OnHopperDeposited;
         public event Action<float, float> OnPlayerHealthChanged;
         public event Action OnEmergencyEvacRequested;
         public event Action OnUpgradesChanged;
@@ -117,6 +131,25 @@ namespace DeepCore.Core
         public int BackpackCount => _backpack.Count;
         public bool IsBackpackFull => _backpack.Count >= BackpackCapacity;
         public float PrestigeMultiplier => 1f + PrestigeCount * 0.25f;
+        public float PrestigeShopCostMultiplier => 1f;
+        public float PrestigeCoreCostMultiplier => Mathf.Pow(1.6f, PrestigeCount);
+        public float PrestigeMonsterHpMultiplier => 1f;
+        public float PrestigeMonsterDamageMultiplier => 1f;
+
+        private static int RoundScaledPrice(float raw) => Mathf.Max(50, Mathf.RoundToInt(raw / 50f) * 50);
+        public int GetScaledShopCost(int baseCost) => baseCost;
+        public int GetScaledPickaxeCost(int tier) => PickaxeCatalog.GetSpec(tier).Cost;
+        public int GetScaledRelicCashCost() => RelicPickaxeCashCost;
+        public int GetScaledRelicEssenceCost() => RelicPickaxeEssenceCost;
+        public int GetScaledMachineCost(BuildableMachineType type)
+        {
+            var spec = FactoryCatalog.GetSpec(type);
+            if (spec.Cost <= 0) return 0;
+            return type == BuildableMachineType.CoreExtractor
+                ? RoundScaledPrice(spec.Cost * PrestigeCoreCostMultiplier)
+                : spec.Cost;
+        }
+        public int GetScaledMachineEssenceCost(BuildableMachineType type) => FactoryCatalog.GetSpec(type).EssenceCost;
         public float AutoSellMultiplier => AutoSellBonusTier > 0 ? 1.25f : 1f;
         public float ConveyorSpeedMultiplier => ConveyorSpeedTier > 0 ? 1.5f : 1f;
         public float ScannerRange => ScannerRangeTier > 0 ? 40f : 20f;
@@ -124,12 +157,11 @@ namespace DeepCore.Core
         public float DynamiteFuseSeconds => FuseCooldownTier > 0 ? 1.2f : 2.0f;
         public float DynamiteCooldownSeconds => FuseCooldownTier > 0 ? 1.2f : 2.4f;
 
-        public int GetPickaxePower() => PickaxeTier switch
-        {
-            1 => 10,
-            2 => 25,
-            _ => 80
-        };
+        public int GetPickaxePower() => PickaxeCatalog.GetSpec(PickaxeTier).Power;
+        public float GetPickaxeSpeedMultiplier() => PickaxeCatalog.GetSpec(PickaxeTier).SpeedMultiplier;
+        public float GetPickaxeLuckBonus() => PickaxeTier >= 6 ? 0.50f : (PickaxeTier >= 4 ? 0.25f : 0f);
+        public float GetPickaxeBossDamageMultiplier() => PickaxeTier >= 5 ? 1.35f : 1f;
+        public float GetPickaxeBreakableRockMultiplier() => PickaxeTier >= 2 ? 1.20f : 1f;
 
         public static GameManager EnsureExists()
         {
@@ -159,6 +191,8 @@ namespace DeepCore.Core
                 audioGo.transform.SetParent(transform);
                 audioGo.AddComponent<ProceduralAudioManager>();
             }
+            if (GetComponent<QuestManager>() == null)
+                gameObject.AddComponent<QuestManager>();
 
             SceneManager.sceneLoaded += OnSceneLoaded;
             SyncStateToScene(SceneManager.GetActiveScene().name);
@@ -251,6 +285,7 @@ namespace DeepCore.Core
 
             _backpack.Add(new OreItem(type, OreCatalog.GetBaseValue(type)));
             OresMined++;
+            OnOreAdded?.Invoke(type);
             OnBackpackChanged?.Invoke(_backpack.Count, BackpackCapacity);
             NotifyObjective();
             return true;
@@ -300,9 +335,113 @@ namespace DeepCore.Core
             SaveGame();
         }
 
+        public void AddForgeEssence(int amount)
+        {
+            if (amount <= 0) return;
+            ForgeEssence += amount;
+            OnForgeEssenceChanged?.Invoke(ForgeEssence);
+            OnUpgradesChanged?.Invoke();
+            NotifyObjective();
+        }
+
+        public bool TrySpendForgeEssence(int cost)
+        {
+            if (cost <= 0) return true;
+            if (ForgeEssence < cost) return false;
+            ForgeEssence -= cost;
+            OnForgeEssenceChanged?.Invoke(ForgeEssence);
+            OnUpgradesChanged?.Invoke();
+            NotifyObjective();
+            return true;
+        }
+
+        public void UnlockZone(int zoneIndex)
+        {
+            int clamped = Mathf.Clamp(zoneIndex, 0, 3);
+            if (clamped > DeepestUnlockedZone)
+            {
+                DeepestUnlockedZone = clamped;
+                OnUpgradesChanged?.Invoke();
+            }
+        }
+
         public void RecordMonsterDefeated()
         {
             MonstersDefeated++;
+            OnMonsterDefeatedEvent?.Invoke();
+        }
+
+        public void RecordBossDefeated(bool isIceGolem, bool isForgeQueen)
+        {
+            MonstersDefeated++;
+            if (isIceGolem)
+            {
+                bool firstTime = !DefeatedIceGolem;
+                DefeatedIceGolem = true;
+                MarkUnlocked("Boss_IceGolemDefeated");
+                AddForgeEssence(3);
+                TriggerMilestoneBanner(firstTime
+                    ? $"Ice Golem Defeated! (+3 Essence) — Altar Unsealed (Needs T5 + ${GetScaledRelicCashCost():N0} + {GetScaledRelicEssenceCost()}\u2726)"
+                    : "Ice Golem Defeated! (+3 Forge Essence)");
+            }
+            else if (isForgeQueen)
+            {
+                bool firstTime = !DefeatedForgeQueen;
+                DefeatedForgeQueen = true;
+                MarkUnlocked("Boss_ForgeQueenDefeated");
+                AddForgeEssence(5);
+                TriggerMilestoneBanner(firstTime
+                    ? "Caldera Forge Queen Defeated! (+5 Forge Essence)"
+                    : "Forge Queen Defeated! (+5 Forge Essence)");
+            }
+            OnMonsterDefeatedEvent?.Invoke();
+            SaveGame();
+        }
+
+        public const int RelicPickaxeCashCost = 12000;
+        public const int RelicPickaxeEssenceCost = 3;
+
+        public string GetRelicLockReason()
+        {
+            if (UnlockedRelicPickaxe) return "T6 Heavenly Core Relic Pickaxe already claimed.";
+            if (!DefeatedIceGolem) return "Defeat the Ice Golem Boss in Frostspire Arena first!";
+            if (PickaxeTier < 5) return $"Requires T5 Abyssal Pickaxe first (Currently T{PickaxeTier}).";
+            int cashCost = GetScaledRelicCashCost();
+            int essCost = GetScaledRelicEssenceCost();
+            if (Cash < cashCost) return $"Requires ${cashCost:N0} Cash to Awaken Relic.";
+            if (ForgeEssence < essCost) return $"Requires {essCost} Forge Essence (Have {ForgeEssence}).";
+            return "";
+        }
+
+        public bool UnlockRelicPickaxe()
+        {
+            if (UnlockedRelicPickaxe) return false;
+            if (!DefeatedIceGolem || PickaxeTier < 5)
+                return false;
+            int cashCost = GetScaledRelicCashCost();
+            int essCost = GetScaledRelicEssenceCost();
+            if (Cash < cashCost || ForgeEssence < essCost)
+                return false;
+
+            TrySpendCash(cashCost);
+            TrySpendForgeEssence(essCost);
+            UnlockedRelicPickaxe = true;
+            if (PickaxeTier < 6) PickaxeTier = 6;
+            MarkUnlocked("Relic_T6Pickaxe");
+            TriggerUpgradeFeedback("T6 Heavenly Core Relic Awakened (Power 140)!");
+            return true;
+        }
+
+        public bool CanAffordCoreExtractor()
+        {
+            int cashCost = GetScaledMachineCost(BuildableMachineType.CoreExtractor);
+            int essCost = GetScaledMachineEssenceCost(BuildableMachineType.CoreExtractor);
+            return Cash >= cashCost && ForgeEssence >= essCost;
+        }
+
+        public void NotifyHopperDeposited(int count)
+        {
+            if (count > 0) OnHopperDeposited?.Invoke(count);
         }
 
         // --- V2 Player Health & Safe Emergency Evac ---
@@ -340,30 +479,40 @@ namespace DeepCore.Core
             OnPlayerHealthChanged?.Invoke(PlayerHealth, MaxPlayerHealth);
         }
 
-        // --- Shop Upgrades (3 Tabs x max 3 Cards) ---
-        public bool TryBuyPickaxeT2()
+        // --- Shop Upgrades (T1-T5 Pickaxes + Backpack + Explosives + Plot) ---
+        public bool TryBuyPickaxeTier(int targetTier)
         {
-            if (PickaxeTier >= 2 || !TrySpendCash(300)) return false;
-            PickaxeTier = 2;
-            TriggerUpgradeFeedback("Crystal Pickaxe Unlocked (Power 25)!");
+            if (targetTier < 2 || targetTier > 5 || PickaxeTier >= targetTier) return false;
+            var spec = PickaxeCatalog.GetSpec(targetTier);
+            if (!TrySpendCash(GetScaledPickaxeCost(targetTier))) return false;
+            PickaxeTier = targetTier;
+            TriggerUpgradeFeedback($"T{targetTier} {spec.Name} Unlocked (Power {spec.Power})!");
             return true;
         }
 
-        public bool TryBuyPickaxeT3()
+        public bool TryBuyNextPickaxeTier()
         {
-            if (PickaxeTier >= 3 || !TrySpendCash(1800)) return false;
-            PickaxeTier = 3;
-            TriggerUpgradeFeedback("Core Pickaxe Unlocked (Power 80)!");
-            return true;
+            int next = PickaxeTier + 1;
+            if (next < 2 || next > 5) return false;
+            return TryBuyPickaxeTier(next);
         }
 
-        public int GetNextBackpackCost() => BackpackTier switch
+        public bool TryBuyPickaxeT2() => TryBuyPickaxeTier(2);
+        public bool TryBuyPickaxeT3() => TryBuyPickaxeTier(3);
+        public bool TryBuyPickaxeT4() => TryBuyPickaxeTier(4);
+        public bool TryBuyPickaxeT5() => TryBuyPickaxeTier(5);
+
+        public int GetNextBackpackCost()
         {
-            0 => 150,
-            1 => 600,
-            2 => 1800,
-            _ => 0
-        };
+            int baseCost = BackpackTier switch
+            {
+                0 => 450,
+                1 => 1800,
+                2 => 5500,
+                _ => 0
+            };
+            return GetScaledShopCost(baseCost);
+        }
 
         public bool TryBuyBackpackUpgrade()
         {
@@ -377,7 +526,7 @@ namespace DeepCore.Core
 
         public bool TryBuyDynamitePack()
         {
-            if (!TrySpendCash(120)) return false;
+            if (!TrySpendCash(GetScaledShopCost(250))) return false;
             DynamiteCount += 3;
             TriggerUpgradeFeedback("Dynamite +3 Added!");
             return true;
@@ -385,7 +534,7 @@ namespace DeepCore.Core
 
         public bool TryBuyBlastRadiusUpgrade()
         {
-            if (BlastRadiusTier >= 1 || !TrySpendCash(450)) return false;
+            if (BlastRadiusTier >= 1 || !TrySpendCash(GetScaledShopCost(1200))) return false;
             BlastRadiusTier = 1;
             TriggerUpgradeFeedback("Dynamite Blast Radius Upgraded!");
             return true;
@@ -393,7 +542,7 @@ namespace DeepCore.Core
 
         public bool TryBuyFuseCooldownUpgrade()
         {
-            if (FuseCooldownTier >= 1 || !TrySpendCash(900)) return false;
+            if (FuseCooldownTier >= 1 || !TrySpendCash(GetScaledShopCost(2400))) return false;
             FuseCooldownTier = 1;
             TriggerUpgradeFeedback("Quick Fuse & Cooldown Upgraded!");
             return true;
@@ -401,7 +550,7 @@ namespace DeepCore.Core
 
         public bool TryBuyScannerRangeUpgrade()
         {
-            if (ScannerRangeTier >= 1 || !TrySpendCash(250)) return false;
+            if (ScannerRangeTier >= 1 || !TrySpendCash(GetScaledShopCost(600))) return false;
             ScannerRangeTier = 1;
             TriggerUpgradeFeedback("Ore Scanner Range Doubled (40m)!");
             return true;
@@ -409,7 +558,7 @@ namespace DeepCore.Core
 
         public bool TryBuyConveyorSpeedUpgrade()
         {
-            if (ConveyorSpeedTier >= 1 || !TrySpendCash(400)) return false;
+            if (ConveyorSpeedTier >= 1 || !TrySpendCash(GetScaledShopCost(1200))) return false;
             ConveyorSpeedTier = 1;
             TriggerUpgradeFeedback("Conveyor Speed Boosted (1.5x)!");
             return true;
@@ -417,7 +566,7 @@ namespace DeepCore.Core
 
         public bool TryBuyAutoSellBonusUpgrade()
         {
-            if (AutoSellBonusTier >= 1 || !TrySpendCash(1200)) return false;
+            if (AutoSellBonusTier >= 1 || !TrySpendCash(GetScaledShopCost(3500))) return false;
             AutoSellBonusTier = 1;
             TriggerUpgradeFeedback("Refinery Market Bonus (+25% Value)!");
             return true;
@@ -497,6 +646,11 @@ namespace DeepCore.Core
             TotalEarned = 0;
             OresMined = 0;
             MonstersDefeated = 0;
+            ForgeEssence = 0;
+            DeepestUnlockedZone = 0;
+            DefeatedIceGolem = false;
+            DefeatedForgeQueen = false;
+            UnlockedRelicPickaxe = false;
             PlayerHealth = MaxPlayerHealth;
             PickaxeTier = 1;
             BackpackTier = 0;
@@ -513,9 +667,11 @@ namespace DeepCore.Core
             _backpack.Clear();
             _unlockedIds.Clear();
             _builtSockets.Clear();
+            QuestManager.Instance?.ResetQuests();
             RunStartTime = Time.realtimeSinceStartup;
             IsModalOverlayOpen = false;
             OnCashChanged?.Invoke(Cash);
+            OnForgeEssenceChanged?.Invoke(ForgeEssence);
             OnBackpackChanged?.Invoke(0, BackpackCapacity);
             OnPlayerHealthChanged?.Invoke(PlayerHealth, MaxPlayerHealth);
             OnUpgradesChanged?.Invoke();
@@ -530,9 +686,20 @@ namespace DeepCore.Core
             OnStatusAlert?.Invoke($"[Grader Fast-Track] Added ${amount:N0}");
         }
 
+        public void GraderAddForgeEssence(int amount)
+        {
+            AddForgeEssence(amount);
+            ProceduralAudioManager.Instance?.PlayCashChime();
+            OnStatusAlert?.Invoke($"[Grader Fast-Track] Added +{amount} Forge Essence");
+        }
+
         public void GraderUnlockAllGear()
         {
-            PickaxeTier = 3;
+            PickaxeTier = 6;
+            UnlockedRelicPickaxe = true;
+            DefeatedIceGolem = true;
+            DeepestUnlockedZone = 3;
+            ForgeEssence = Mathf.Max(ForgeEssence, 10);
             BackpackTier = 3;
             DynamiteCount = Mathf.Max(DynamiteCount, 9);
             BlastRadiusTier = 1;
@@ -540,8 +707,9 @@ namespace DeepCore.Core
             ScannerRangeTier = 1;
             ConveyorSpeedTier = 1;
             AutoSellBonusTier = 1;
+            OnForgeEssenceChanged?.Invoke(ForgeEssence);
             OnBackpackChanged?.Invoke(_backpack.Count, BackpackCapacity);
-            TriggerUpgradeFeedback("Grader Fast-Track: All Gear Unlocked");
+            TriggerUpgradeFeedback("Grader Fast-Track: T6 Relic + All Gear Unlocked");
         }
 
         public void GraderJumpToScene(string sceneName)
@@ -576,7 +744,7 @@ namespace DeepCore.Core
                     if (kv.Value == BuildableMachineType.CoreExtractor) { hasCore = true; break; }
                 }
                 if (!hasCore)
-                    return "Descend mine ramp, upgrade Pickaxe [Tab], & build $10,000 Core Extractor [B]";
+                    return $"Descend to Frostspire/Caldera, earn Forge Essence, & build Core Extractor (${GetScaledMachineCost(BuildableMachineType.CoreExtractor):N0} + {GetScaledMachineEssenceCost(BuildableMachineType.CoreExtractor)} Essence)";
                 return "Core Extractor Complete! Enter Core Sanctuary or Keep Exploring";
             }
 
@@ -660,6 +828,11 @@ namespace DeepCore.Core
                     totalEarned = TotalEarned,
                     oresMined = OresMined,
                     monstersDefeated = MonstersDefeated,
+                    forgeEssence = ForgeEssence,
+                    deepestUnlockedZone = DeepestUnlockedZone,
+                    defeatedIceGolem = DefeatedIceGolem,
+                    defeatedForgeQueen = DefeatedForgeQueen,
+                    unlockedRelicPickaxe = UnlockedRelicPickaxe,
                     pickaxeTier = PickaxeTier,
                     backpackTier = BackpackTier,
                     dynamiteCount = DynamiteCount,
@@ -703,8 +876,13 @@ namespace DeepCore.Core
                 TotalEarned = payload.totalEarned;
                 OresMined = payload.oresMined;
                 MonstersDefeated = Mathf.Max(0, payload.monstersDefeated);
+                ForgeEssence = Mathf.Max(0, payload.forgeEssence);
+                DeepestUnlockedZone = Mathf.Clamp(payload.deepestUnlockedZone, 0, 3);
+                DefeatedIceGolem = payload.defeatedIceGolem;
+                DefeatedForgeQueen = payload.defeatedForgeQueen;
+                UnlockedRelicPickaxe = payload.unlockedRelicPickaxe;
                 PlayerHealth = MaxPlayerHealth;
-                PickaxeTier = Mathf.Clamp(payload.pickaxeTier, 1, 3);
+                PickaxeTier = Mathf.Clamp(payload.pickaxeTier, 1, 6);
                 BackpackTier = Mathf.Clamp(payload.backpackTier, 0, 3);
                 DynamiteCount = Mathf.Max(0, payload.dynamiteCount);
                 BlastRadiusTier = payload.blastRadiusTier;
@@ -739,6 +917,7 @@ namespace DeepCore.Core
                 }
 
                 OnCashChanged?.Invoke(Cash);
+                OnForgeEssenceChanged?.Invoke(ForgeEssence);
                 OnBackpackChanged?.Invoke(_backpack.Count, BackpackCapacity);
                 OnPlayerHealthChanged?.Invoke(PlayerHealth, MaxPlayerHealth);
                 OnUpgradesChanged?.Invoke();

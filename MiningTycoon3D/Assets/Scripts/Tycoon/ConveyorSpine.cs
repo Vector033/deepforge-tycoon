@@ -14,10 +14,12 @@ namespace DeepCore.Tycoon
         [SerializeField] private float baseSpeed = 2.4f;
         [SerializeField] private float localSpeedMultiplier = 1f;
 
-        [Header("Chunk Visuals")]
+        [Header("Chunk Visuals (5 Staged Forms)")]
         [SerializeField] private Mesh rawChunkMesh;
         [SerializeField] private Mesh cleanedChunkMesh;
         [SerializeField] private Mesh ingotChunkMesh;
+        [SerializeField] private Mesh forgedBlankChunkMesh;
+        [SerializeField] private Mesh runeInfusedChunkMesh;
         [SerializeField] private Material chunkBaseMaterial;
 
         [Header("Processing Stations")]
@@ -180,8 +182,9 @@ namespace DeepCore.Tycoon
                 for (int x = 0; x < size; x++)
                 {
                     float u = (x / (float)size) - 0.5f;
-                    int band = (y + Mathf.RoundToInt(Mathf.Abs(u) * 36f)) % 32;
-                    bool isChevron = Mathf.Abs(u) < 0.36f && band >= 10 && band <= 15;
+                    // Tip points toward -v (Unity +Z forward on box-UV belt); wings trail toward +v (-Z)
+                    int band = (y - Mathf.RoundToInt(Mathf.Abs(u) * 34f) + 64) % 32;
+                    bool isChevron = Mathf.Abs(u) < 0.34f && band >= 10 && band <= 15;
                     pixels[y * size + x] = isChevron ? chev : bg;
                 }
             }
@@ -209,11 +212,58 @@ namespace DeepCore.Tycoon
                 rawChunkMesh != null ? rawChunkMesh : _fallbackMesh,
                 cleanedChunkMesh != null ? cleanedChunkMesh : _fallbackMesh,
                 ingotChunkMesh != null ? ingotChunkMesh : _fallbackMesh,
+                forgedBlankChunkMesh != null ? forgedBlankChunkMesh : (ingotChunkMesh != null ? ingotChunkMesh : _fallbackMesh),
+                runeInfusedChunkMesh != null ? runeInfusedChunkMesh : (forgedBlankChunkMesh != null ? forgedBlankChunkMesh : _fallbackMesh),
                 chunkBaseMaterial);
             chunk.SegmentIndex = idx;
             chunk.SegmentProgress = 0f;
 
             _activeChunks.Add(chunk);
+        }
+
+        public OreChunk SpawnDuplicateOnSpine(OreChunk source, float lateralOffset = 0.28f)
+        {
+            if (source == null || waypoints == null || waypoints.Length < 2) return null;
+
+            source.SetFlag(OreProcessFlags.Duplicated);
+            source.LateralOffset = -Mathf.Abs(lateralOffset);
+
+            var cloneGo = new GameObject($"OreChunk_{source.Type}_Clone");
+            cloneGo.transform.SetParent(transform);
+            cloneGo.transform.position = source.transform.position;
+            cloneGo.transform.rotation = source.transform.rotation;
+            cloneGo.transform.localScale = source.transform.localScale;
+
+            var clone = cloneGo.AddComponent<OreChunk>();
+            clone.Initialize(
+                source.Type,
+                source.BaseValue,
+                rawChunkMesh != null ? rawChunkMesh : _fallbackMesh,
+                cleanedChunkMesh != null ? cleanedChunkMesh : _fallbackMesh,
+                ingotChunkMesh != null ? ingotChunkMesh : _fallbackMesh,
+                forgedBlankChunkMesh != null ? forgedBlankChunkMesh : (ingotChunkMesh != null ? ingotChunkMesh : _fallbackMesh),
+                runeInfusedChunkMesh != null ? runeInfusedChunkMesh : (forgedBlankChunkMesh != null ? forgedBlankChunkMesh : _fallbackMesh),
+                chunkBaseMaterial,
+                source.Flags | OreProcessFlags.Duplicated,
+                source.ProcessingMultiplier,
+                source.Stage,
+                source.HeatTimer,
+                Mathf.Abs(lateralOffset));
+
+            clone.SegmentIndex = source.SegmentIndex;
+            clone.SegmentProgress = source.SegmentProgress;
+
+            // Mark all duplicators & previously visited stations as processed so clone cannot re-trigger duplicator loops
+            for (int s = 0; s < stations.Count; s++)
+            {
+                var st = stations[s];
+                if (st == null) continue;
+                if (st.Role == MachineRole.QuantumDuplicator || _processedPairs.Contains((source, st)))
+                    _processedPairs.Add((clone, st));
+            }
+
+            _activeChunks.Add(clone);
+            return clone;
         }
 
         private void Update()
@@ -222,7 +272,8 @@ namespace DeepCore.Tycoon
 
             if (_sharedScrollBeltMaterial != null)
             {
-                _scrollOffset = (_scrollOffset - speed * 0.45f * Time.deltaTime) % 1f;
+                // Positive offset.y scrolls pattern toward decreasing v = Unity +Z (forward with ore chunks!)
+                _scrollOffset = (_scrollOffset + speed * 0.45f * Time.deltaTime) % 1f;
                 Vector2 offset = new Vector2(0f, _scrollOffset);
                 _sharedScrollBeltMaterial.SetTextureOffset("_BaseMap", offset);
                 _sharedScrollBeltMaterial.SetTextureOffset("_EmissionMap", offset);
@@ -239,6 +290,8 @@ namespace DeepCore.Tycoon
                     continue;
                 }
 
+                chunk.TickHeat(Time.deltaTime);
+
                 Transform a = waypoints[chunk.SegmentIndex];
                 Transform b = waypoints[chunk.SegmentIndex + 1];
                 float segLen = Mathf.Max(0.1f, Vector3.Distance(a.position, b.position));
@@ -252,8 +305,9 @@ namespace DeepCore.Tycoon
                     b = waypoints[chunk.SegmentIndex + 1];
                 }
 
-                chunk.transform.position = Vector3.Lerp(a.position, b.position, Mathf.Clamp01(chunk.SegmentProgress));
                 Vector3 dir = (b.position - a.position);
+                Vector3 right = dir.sqrMagnitude > 0.001f ? Vector3.Cross(Vector3.up, dir.normalized).normalized : Vector3.right;
+                chunk.transform.position = Vector3.Lerp(a.position, b.position, Mathf.Clamp01(chunk.SegmentProgress)) + right * chunk.LateralOffset;
                 if (dir.sqrMagnitude > 0.001f)
                     chunk.transform.rotation = Quaternion.LookRotation(dir);
 
@@ -280,8 +334,8 @@ namespace DeepCore.Tycoon
             {
                 var station = stations[s];
                 if (station == null || !station.isActiveAndEnabled) continue;
-                if (station.Role == MachineRole.Hopper || station.Role == MachineRole.AutoMiner ||
-                    station.Role == MachineRole.TurboBoost || station.Role == MachineRole.CoreExtractor) continue;
+                if (station.Role == MachineRole.Hopper || station.Role == MachineRole.BiomeAutoMiner ||
+                    station.Role == MachineRole.CoreExtractor) continue;
 
                 float dist = Vector3.Distance(chunk.transform.position, station.ProcessPoint);
                 if (dist <= station.TriggerRadius && !_processedPairs.Contains((chunk, station)))

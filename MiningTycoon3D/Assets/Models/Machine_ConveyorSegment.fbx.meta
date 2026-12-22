@@ -17,6 +17,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Mat_HammeredSteel
+    second: {fileID: 2100000, guid: ca8745851e6f05545babadacdee888eb, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Mat_ReinforcedSteel
     second: {fileID: 2100000, guid: f18d1f5ea25b88a42871eef0c79e7c6b, type: 2}
   - first:

@@ -19,6 +19,7 @@ namespace DeepCore.World
         [SerializeField] private float maxHP = 45f;
         [SerializeField] private int requiredPickaxePower = 10;
         [SerializeField] private bool dynamiteOnly;
+        [SerializeField] private bool dynamiteImmune;
 
         [Header("Visuals")]
         [SerializeField] private Transform visualWrapper;
@@ -78,13 +79,14 @@ namespace DeepCore.World
             }
         }
 
-        public void Configure(string rockName, float hp, int reqPower, bool onlyDynamite = false, Material chipsMat = null)
+        public void Configure(string rockName, float hp, int reqPower, bool onlyDynamite = false, Material chipsMat = null, bool immuneToDynamite = false)
         {
             displayName = rockName;
             maxHP = hp;
             _currentHP = hp;
             requiredPickaxePower = reqPower;
             dynamiteOnly = onlyDynamite;
+            dynamiteImmune = immuneToDynamite;
             if (chipsMat != null) particleChipsMaterial = chipsMat;
         }
 
@@ -93,12 +95,22 @@ namespace DeepCore.World
 
         public string GetLockReason() => dynamiteOnly
             ? "Requires Dynamite [2] to breach"
-            : $"Requires {OreCatalog.GetRequiredPickaxeName(requiredPickaxePower)} or Dynamite [2]";
+            : dynamiteImmune
+                ? $"Blast-Proof! Requires {OreCatalog.GetRequiredPickaxeName(requiredPickaxePower)}"
+                : $"Requires {OreCatalog.GetRequiredPickaxeName(requiredPickaxePower)} or Dynamite [2]";
 
         public bool ApplyDamage(float damage, Vector3 hitPoint, bool fromExplosion = false)
         {
             if (_isBroken) return false;
             if (!fromExplosion && dynamiteOnly) return false;
+            if (fromExplosion && dynamiteImmune)
+            {
+                ProceduralAudioManager.Instance?.PlayBuzzerError();
+                FloatingDamagePopup.SpawnCustom(hitPoint + Vector3.up * 1.1f,
+                    $"BLAST-PROOF! NEEDS {OreCatalog.GetRequiredPickaxeName(requiredPickaxePower).ToUpperInvariant()}",
+                    Palette.GlacialIce, 0.95f, 1.8f);
+                return false;
+            }
 
             _currentHP = Mathf.Max(0f, _currentHP - (fromExplosion ? maxHP + 10f : damage));
             PlayHitFeedback(hitPoint);
@@ -147,7 +159,7 @@ namespace DeepCore.World
         private void Shatter()
         {
             _isBroken = true;
-            ProceduralAudioManager.Instance?.PlayOreShatter();
+            ProceduralAudioManager.Instance?.PlayOreShatter(transform.position);
             SpawnDebrisBurst(transform.position + Vector3.up * 1.1f, 24);
             GameManager.Instance?.RaiseStatusAlert($"Breached {displayName}!");
 

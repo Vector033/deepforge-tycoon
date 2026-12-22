@@ -126,6 +126,13 @@ namespace DeepCore.World
             StartCoroutine(CollapseAndRegenerateRoutine());
         }
 
+        public void TriggerInstantSafeRecall(string sourceLabel = "Recall Pad")
+        {
+            if (_isCollapsingOrRecalling) return;
+            StopAllCoroutines();
+            StartCoroutine(EvacuateToBaseRoutine($"Recalled via {sourceLabel}! 0 Ores Lost.", resetWorld: false));
+        }
+
         private void HandleEmergencyEvac()
         {
             if (_isCollapsingOrRecalling) return;

@@ -23,6 +23,8 @@ namespace DeepCore.Tycoon
         [Header("Machine Visual Prefabs (Optional — Fallback Mesh if Null)")]
         [SerializeField] private GameObject cleanerPrefab;
         [SerializeField] private GameObject smelterPrefab;
+        [SerializeField] private GameObject forgePressPrefab;
+        [SerializeField] private GameObject cryoInfuserPrefab;
         [SerializeField] private GameObject splitterPrefab;
         [SerializeField] private GameObject turboBoostPrefab;
         [SerializeField] private GameObject autoMinerPrefab;
@@ -30,7 +32,7 @@ namespace DeepCore.Tycoon
         [SerializeField] private Material particleChipsMaterial;
 
         public bool IsBuildModeActive { get; private set; }
-        public BuildableMachineType SelectedMachine { get; private set; } = BuildableMachineType.Smelter;
+        public BuildableMachineType SelectedMachine { get; private set; } = BuildableMachineType.BlastSmelter;
         public bool IsDemolishMode { get; private set; }
         public FactoryBuildSocket HoveredSocket { get; private set; }
         public Material ParticleChipsMaterial => particleChipsMaterial;
@@ -171,11 +173,13 @@ namespace DeepCore.Tycoon
         {
             return type switch
             {
-                BuildableMachineType.Cleaner => cleanerPrefab,
-                BuildableMachineType.Smelter => smelterPrefab,
-                BuildableMachineType.Splitter => splitterPrefab,
-                BuildableMachineType.TurboBoost => turboBoostPrefab,
-                BuildableMachineType.AutoMiner => autoMinerPrefab,
+                BuildableMachineType.OreWasher => cleanerPrefab,
+                BuildableMachineType.BlastSmelter => smelterPrefab,
+                BuildableMachineType.ForgePress => forgePressPrefab,
+                BuildableMachineType.CryoRuneInfuser => cryoInfuserPrefab,
+                BuildableMachineType.QuantumDuplicator => splitterPrefab,
+                BuildableMachineType.TurboRoller => turboBoostPrefab,
+                BuildableMachineType.BiomeAutoMiner => autoMinerPrefab,
                 BuildableMachineType.CoreExtractor => coreExtractorPrefab,
                 _ => null
             };
@@ -189,11 +193,15 @@ namespace DeepCore.Tycoon
             GameObject turbo,
             GameObject autoMiner,
             GameObject coreExtractor,
-            Material chipsMat)
+            Material chipsMat,
+            GameObject forgePress = null,
+            GameObject cryoInfuser = null)
         {
             baseAnchor = anchor;
             cleanerPrefab = cleaner;
             smelterPrefab = smelter;
+            forgePressPrefab = forgePress;
+            cryoInfuserPrefab = cryoInfuser;
             splitterPrefab = splitter;
             turboBoostPrefab = turbo;
             autoMinerPrefab = autoMiner;
@@ -209,7 +217,7 @@ namespace DeepCore.Tycoon
 
         private void HandleBuildHotkeys()
         {
-            for (int d = 1; d <= 6; d++)
+            for (int d = 1; d <= 8; d++)
             {
                 if (GameInput.WasDigitPressed(d))
                 {

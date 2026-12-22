@@ -113,8 +113,8 @@ namespace DeepCore.UI
 
             _pillTransform.gameObject.SetActive(true);
             Vector2 pref = _tmp.GetPreferredValues(_lastText);
-            float w = Mathf.Max(_minWidth, Mathf.Min(pref.x + _padX, 7.5f));
-            float h = Mathf.Max(0.45f, pref.y + _padY);
+            float w = Mathf.Max(_minWidth, Mathf.Min(pref.x + _padX * 0.7f, 4.8f));
+            float h = Mathf.Clamp(pref.y + _padY * 0.65f, 0.38f, 1.15f);
             _pillTransform.localScale = new Vector3(w, h, 1f);
         }
 
@@ -165,7 +165,7 @@ namespace DeepCore.UI
                 filterMode = FilterMode.Bilinear
             };
 
-            float radius = h * 0.44f;
+            float radius = h * 0.24f;
             float halfW = w * 0.5f;
             float halfH = h * 0.5f;
             float innerW = halfW - radius;

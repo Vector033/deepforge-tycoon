@@ -54,6 +54,14 @@ namespace DeepCore.Core
             return kb != null ? kb.eKey.wasPressedThisFrame : Input.GetKeyDown(KeyCode.E);
         }
 
+        public static bool WasDashPressed()
+        {
+            var kb = Keyboard.current;
+            return kb != null ? kb.qKey.wasPressedThisFrame : Input.GetKeyDown(KeyCode.Q);
+        }
+
+        public static bool DashPressed() => WasDashPressed();
+
         public static bool WasHotbar1Pressed() => WasDigitPressed(1);
         public static bool WasHotbar2Pressed() => WasDigitPressed(2);
         public static bool WasHotbar3Pressed() => WasDigitPressed(3);
@@ -71,6 +79,8 @@ namespace DeepCore.Core
                     4 => kb.digit4Key.wasPressedThisFrame,
                     5 => kb.digit5Key.wasPressedThisFrame,
                     6 => kb.digit6Key.wasPressedThisFrame,
+                    7 => kb.digit7Key.wasPressedThisFrame,
+                    8 => kb.digit8Key.wasPressedThisFrame,
                     _ => false
                 };
             }
@@ -83,6 +93,8 @@ namespace DeepCore.Core
                 4 => Input.GetKeyDown(KeyCode.Alpha4),
                 5 => Input.GetKeyDown(KeyCode.Alpha5),
                 6 => Input.GetKeyDown(KeyCode.Alpha6),
+                7 => Input.GetKeyDown(KeyCode.Alpha7),
+                8 => Input.GetKeyDown(KeyCode.Alpha8),
                 _ => false
             };
         }

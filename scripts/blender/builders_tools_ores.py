@@ -27,12 +27,14 @@ def _add_arched_pickaxe_blades(b, head_z, front_mat, back_mat, scale=1.0):
 
 def build_pickaxe_t1(mats):
     b = MeshPartBuilder("Tool_Pickaxe_T1_Iron", mats)
-    # Timber handle (grip bottom at Z=0)
-    b.add_cone(0.024, 0.020, 0.72, segments=6, loc=(0, 0, 0.36), mat="Mat_Timber")
-    b.add_box((0.055, 0.055, 0.03), loc=(0, 0, 0.015), mat="Mat_Steel", bevel=0.004)
-    b.add_box((0.068, 0.078, 0.09), loc=(0, 0, 0.66), mat="Mat_Steel", bevel=0.008)
-    _add_arched_pickaxe_blades(b, head_z=0.665, front_mat="Mat_TinOre", back_mat="Mat_Steel", scale=1.0)
-    return [b.build_object()]
+    # Weathered timber handle (grip bottom at Z=0) + leather/steel grip collars
+    b.add_cone(0.024, 0.020, 0.72, segments=8, loc=(0, 0, 0.36), mat="Mat_WeatheredTimber")
+    for gz in (0.06, 0.14, 0.22):
+        b.add_cone(0.027, 0.027, 0.032, segments=8, loc=(0, 0, gz), mat="Mat_Timber")
+    b.add_box((0.055, 0.055, 0.03), loc=(0, 0, 0.015), mat="Mat_HammeredSteel", bevel=0.004)
+    b.add_box((0.068, 0.082, 0.095), loc=(0, 0, 0.66), mat="Mat_HammeredSteel", bevel=0.008)
+    _add_arched_pickaxe_blades(b, head_z=0.665, front_mat="Mat_TinOre", back_mat="Mat_HammeredSteel", scale=1.0)
+    return [b.build_object(uv_scale=1.8)]
 
 
 def build_pickaxe_t2(mats):
@@ -132,14 +134,16 @@ def build_ore_node_t3(mats):
 
 def build_ore_chunk_raw(mats):
     b = MeshPartBuilder("OreChunk_Raw", mats)
-    b.add_icosphere(1, 0.175, loc=(0, 0, 0), scale=(1.0, 0.92, 0.85), mat="Mat_IronOre")
-    return [b.build_object()]
+    b.add_icosphere(1, 0.165, loc=(0, 0, 0), scale=(1.05, 0.92, 0.85), mat="Mat_SandstoneGrass")
+    b.add_box((0.11, 0.11, 0.11), loc=(0.06, -0.05, 0.04), rot_deg=(20, 15, 25), mat="Mat_IronOre")
+    return [b.build_object(uv_scale=2.0)]
 
 
 def build_ore_chunk_cleaned(mats):
     b = MeshPartBuilder("OreChunk_Cleaned", mats)
-    b.add_octahedron(0.175, loc=(0, 0, 0), scale=(1.0, 1.0, 1.0), mat="Mat_CobaltEmissive")
-    return [b.build_object()]
+    b.add_octahedron(0.165, loc=(0, 0, 0), scale=(0.95, 0.95, 1.10), mat="Mat_BioCrystal")
+    b.add_octahedron(0.095, loc=(0.08, -0.05, 0.02), scale=(0.9, 0.9, 1.2), mat="Mat_CobaltEmissive")
+    return [b.build_object(uv_scale=2.0)]
 
 
 def build_ore_chunk_ingot(mats):

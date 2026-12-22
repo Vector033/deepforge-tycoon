@@ -35,6 +35,7 @@ namespace DeepCore.UI
         [SerializeField] private GameObject graderDrawerRoot;
         [SerializeField] private Button addCash1kButton;
         [SerializeField] private Button addCash10kButton;
+        [SerializeField] private Button addEssence5Button;
         [SerializeField] private Button jumpScene1Button;
         [SerializeField] private Button jumpScene2Button;
         [SerializeField] private Button jumpScene3Button;
@@ -75,6 +76,8 @@ namespace DeepCore.UI
                 return;
 
             if (shopUI != null && (shopUI.IsOpen || shopUI.LastClosedFrame == Time.frameCount))
+                return;
+            if (NPCDialogUI.Instance != null && (NPCDialogUI.Instance.IsOpen || NPCDialogUI.Instance.LastClosedFrame == Time.frameCount))
                 return;
 
             if (GameInput.WasPausePressed())
@@ -190,6 +193,8 @@ namespace DeepCore.UI
                 addCash1kButton.onClick.AddListener(() => GameManager.Instance?.GraderAddCash(1000));
             if (addCash10kButton != null)
                 addCash10kButton.onClick.AddListener(() => GameManager.Instance?.GraderAddCash(10000));
+            if (addEssence5Button != null)
+                addEssence5Button.onClick.AddListener(() => GameManager.Instance?.GraderAddForgeEssence(5));
             if (jumpScene1Button != null)
                 jumpScene1Button.onClick.AddListener(() =>
                 {

@@ -68,6 +68,49 @@ namespace DeepCore.Core
         public static readonly Color HealthLow = Hex("#EF4444");
         public static readonly Color SoftRock = Hex("#78716C");
 
+        // --- V3 'The Forge' Obsidian, Bronze, Rarity & Combat ---
+        public static readonly Color ObsidianBg = WithAlpha(Hex("#0D0D10"), 0.90f);
+        public static readonly Color ObsidianCard = Hex("#15151A");
+        public static readonly Color BronzeGold = Hex("#C99B4B");
+        public static readonly Color BronzeBright = Hex("#F0C86E");
+        public static readonly Color BracketWhite = Hex("#E5E7EB");
+        public static readonly Color RarityCommon = Hex("#9CA3AF");
+        public static readonly Color RarityUncommon = Hex("#22C55E");
+        public static readonly Color RarityRare = Hex("#38BDF8");
+        public static readonly Color RarityEpic = Hex("#A855F7");
+        public static readonly Color RarityLegendary = Hex("#F59E0B");
+        public static readonly Color RarityMythic = Hex("#EF4444");
+        public static readonly Color FloorChevronGlow = Hex("#F0C86E");
+        public static readonly Color ShockwaveOrange = Hex("#F97316");
+        public static readonly Color ObsidianModal = WithAlpha(Hex("#0D0D10"), 0.95f);
+        public static readonly Color ObsidianDim = WithAlpha(Hex("#0D0D10"), 0.72f);
+        public static readonly Color BronzeBorder = WithAlpha(Hex("#C99B4B"), 0.55f);
+        public static readonly Color CritGold = Hex("#F0C86E");
+
+        // --- V3.1 Biome, Rare Ores, Rarity Tiers, Bosses & Smear Arcs ---
+        public static readonly Color GlacialIce = Hex("#7DD3FC");
+        public static readonly Color FrostStar = Hex("#BAE6FD");
+        public static readonly Color Copper = Hex("#D97736");
+        public static readonly Color CelestialPrismatic = Hex("#FFF0B0");
+        public static readonly Color SmearCyan = Hex("#38BDF8");
+
+        public static readonly Color TierCommon = Hex("#CBD5E1");
+        public static readonly Color TierUncommon = Hex("#38BDF8");
+        public static readonly Color TierRare = Hex("#C084FC");
+        public static readonly Color TierEpicMythic = Hex("#F97316");
+        public static readonly Color TierRelicExotic = Hex("#EC4899");
+        public static readonly Color EssenceViolet = Hex("#C084FC");
+        public static readonly Color HeatMolten = Hex("#F97316");
+        public static readonly Color BossBarIce = Hex("#7DD3FC");
+        public static readonly Color BossBarMagma = Hex("#EF4444");
+
+        public static readonly Color SmearT1 = Hex("#CBD5E1");
+        public static readonly Color SmearT2 = Hex("#F59E0B");
+        public static readonly Color SmearT3 = Hex("#38BDF8");
+        public static readonly Color SmearT4 = Hex("#BAE6FD");
+        public static readonly Color SmearT5 = Hex("#F97316");
+        public static readonly Color SmearT6 = Hex("#FFF0B0");
+
         public static Color WithAlpha(Color color, float alpha)
         {
             color.a = Mathf.Clamp01(alpha);

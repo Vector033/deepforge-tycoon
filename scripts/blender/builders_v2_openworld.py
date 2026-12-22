@@ -37,136 +37,152 @@ def _add_oriented_beam(
 
 
 def build_monster_crystal_crawler(mats):
-    """#23 Monster_CrystalCrawler.fbx (<900 tris, 1.5x0.9x1.7m, eyes -Y, child Crawler_Body)."""
+    """#23 Monster_CrystalCrawler.fbx (<850 tris, 1.5x0.9x1.7m, facing -Y, articulated pivots)."""
+    # Root chassis / ventral hip axle (at world Z=0)
     root = MeshPartBuilder("Monster_CrystalCrawler", mats)
-
-    # 6 articulated legs anchored at Z=0 and rising into Crawler_Body socket (Z=0.40)
-    leg_specs = [
-        # (side_sign, foot_xy, knee_xyz, socket_xyz)
-        (-1, (-0.68, -0.44), (-0.52, -0.34, 0.56), (-0.26, -0.26, 0.42)),
-        (1, (0.68, -0.44), (0.52, -0.34, 0.56), (0.26, -0.26, 0.42)),
-        (-1, (-0.74, 0.04), (-0.56, 0.06, 0.60), (-0.28, 0.04, 0.44)),
-        (1, (0.74, 0.04), (0.56, 0.06, 0.60), (0.28, 0.04, 0.44)),
-        (-1, (-0.66, 0.52), (-0.50, 0.42, 0.56), (-0.24, 0.34, 0.42)),
-        (1, (0.66, 0.52), (0.50, 0.42, 0.56), (0.24, 0.34, 0.42)),
-    ]
-    for _, (fx, fy), knee, sock in leg_specs:
-        foot_pt = (fx, fy, 0.03)
-        # Claw pad touching Z=0
-        root.add_taper_box((0.11, 0.14), (0.07, 0.09), 0.07, loc=(fx, fy, 0.0), mat="Mat_Titanium")
-        _add_oriented_beam(root, foot_pt, knee, (0.08, 0.08), (0.11, 0.11), mat="Mat_DeepSlate")
-        _add_oriented_beam(root, knee, sock, (0.11, 0.11), (0.12, 0.12), mat="Mat_ReinforcedSteel")
-        root.add_octahedron(0.065, loc=knee, scale=(0.9, 0.9, 1.1), mat="Mat_CobaltEmissive")
-
+    root.add_taper_box((0.46, 0.62), (0.36, 0.52), 0.12, loc=(0, 0.04, 0.34), mat="Mat_DeepSlate")
     obj_root = root.build_object()
 
-    # Child Crawler_Body wrapper (pivot at body center Z=0.42 for bob/lunge)
+    # Child Crawler_Body (pivot at thorax center Z=0.42 for rear-back & bob)
     body = MeshPartBuilder("Crawler_Body", mats)
-    # Main faceted slate carapace
-    body.add_icosphere(1, 0.46, loc=(0, 0.08, 0.06), scale=(0.96, 1.32, 0.58), mat="Mat_DeepSlate")
-    # Armored abdomen + dorsal spine ridge
-    body.add_taper_box((0.52, 0.48), (0.30, 0.28), 0.24, loc=(0, 0.32, 0.18), rot_deg=(-12, 0, 0), mat="Mat_Basalt")
-    body.add_taper_box((0.46, 0.40), (0.34, 0.32), 0.18, loc=(0, -0.14, 0.20), rot_deg=(10, 0, 0), mat="Mat_ReinforcedSteel")
-    # Front head plate + 4 glowing cyan eyes facing -Y (Unity +Z forward)
-    body.add_box((0.54, 0.32, 0.28), loc=(0, -0.50, 0.02), mat="Mat_Basalt", bevel=0.02)
+    body.add_icosphere(1, 0.44, loc=(0, 0.06, 0.06), scale=(0.95, 1.28, 0.56), mat="Mat_DeepSlate")
+    body.add_taper_box((0.50, 0.46), (0.28, 0.26), 0.22, loc=(0, 0.30, 0.17), rot_deg=(-12, 0, 0), mat="Mat_Basalt")
+    body.add_taper_box((0.44, 0.38), (0.32, 0.30), 0.16, loc=(0, -0.14, 0.19), rot_deg=(10, 0, 0), mat="Mat_ReinforcedSteel")
+    # Armored head plate + 6 glowing cyan eyes facing -Y (Unity +Z forward, Plate 04)
+    body.add_box((0.54, 0.32, 0.28), loc=(0, -0.46, 0.02), mat="Mat_DeepSlate", bevel=0.015)
     for ex, ey, ez, sz in [
-        (-0.14, -0.66, 0.08, (0.10, 0.06, 0.08)),
-        (0.14, -0.66, 0.08, (0.10, 0.06, 0.08)),
-        (-0.24, -0.62, 0.01, (0.07, 0.05, 0.06)),
-        (0.24, -0.62, 0.01, (0.07, 0.05, 0.06)),
+        (-0.14, -0.62, 0.10, (0.09, 0.06, 0.07)),
+        (0.14, -0.62, 0.10, (0.09, 0.06, 0.07)),
+        (-0.08, -0.63, 0.02, (0.07, 0.05, 0.06)),
+        (0.08, -0.63, 0.02, (0.07, 0.05, 0.06)),
+        (-0.23, -0.58, 0.01, (0.07, 0.05, 0.06)),
+        (0.23, -0.58, 0.01, (0.07, 0.05, 0.06)),
     ]:
         body.add_box(sz, loc=(ex, ey, ez), mat="Mat_CobaltEmissive")
-    # Forward crystal mandibles (-Y)
-    for sx in (-1, 1):
-        _add_oriented_beam(
-            body,
-            (sx * 0.20, -0.58, -0.06),
-            (sx * 0.09, -0.86, -0.09),
-            (0.09, 0.09),
-            (0.02, 0.02),
-            mat="Mat_CrystalEmissive",
-        )
-    # Dorsal glowing crystal back spikes
+    # Dorsal glowing BioCrystal & violet crystal spine crest
     spikes = [
-        ((0.0, 0.02, 0.28), (12, 0, 0), 0.14, 0.02, 0.34, "Mat_CrystalEmissive"),
-        ((-0.20, 0.20, 0.24), (18, -22, 0), 0.11, 0.02, 0.28, "Mat_CobaltEmissive"),
-        ((0.20, 0.20, 0.24), (18, 22, 0), 0.11, 0.02, 0.28, "Mat_CobaltEmissive"),
-        ((0.0, 0.38, 0.26), (26, 0, 0), 0.12, 0.02, 0.30, "Mat_CrystalEmissive"),
+        ((0.0, -0.02, 0.26), (8, 0, 0), 0.14, 0.02, 0.42, "Mat_BioCrystal"),
+        ((-0.20, 0.16, 0.22), (18, -24, 0), 0.11, 0.02, 0.32, "Mat_CrystalEmissive"),
+        ((0.20, 0.16, 0.22), (18, 24, 0), 0.11, 0.02, 0.32, "Mat_CrystalEmissive"),
+        ((0.0, 0.34, 0.24), (26, 0, 0), 0.12, 0.02, 0.34, "Mat_BioCrystal"),
+        ((-0.14, 0.40, 0.18), (34, -18, 0), 0.09, 0.02, 0.24, "Mat_CobaltEmissive"),
+        ((0.14, 0.40, 0.18), (34, 18, 0), 0.09, 0.02, 0.24, "Mat_CobaltEmissive"),
     ]
     for loc, rot, r1, r2, h, mat in spikes:
         body.add_taper_box((r1, r1), (r2, r2), h, loc=loc, rot_deg=rot, mat=mat)
-
-    obj_body = body.build_object(location=(0, 0, 0.42), apply_location=False)
+    obj_body = body.build_object(location=(0, 0.04, 0.42), apply_location=False)
     obj_body.parent = obj_root
-    return [obj_root, obj_body]
+
+    # Child Crawler_LegsLeft & Crawler_LegsRight (anatomical Left=+X Blender -> -X Unity, Right=-X Blender -> +X Unity)
+    leg_groups = []
+    hip_z = 0.42
+    for side_name, sx in (("Crawler_LegsLeft", 1), ("Crawler_LegsRight", -1)):
+        hip_x = sx * 0.25
+        legs = MeshPartBuilder(side_name, mats)
+        # Local (0,0,0) = hip seam at (hip_x, 0.04, hip_z); feet touch local Z = -hip_z (world Z=0)
+        leg_rows = [
+            ((0.44, -0.44), (0.28, -0.34, 0.14), (0.0, -0.26, 0.0)),
+            ((0.49, 0.00), (0.31, 0.02, 0.18), (0.0, 0.0, 0.02)),
+            ((0.42, 0.44), (0.26, 0.34, 0.14), (0.0, 0.26, 0.0)),
+        ]
+        for (fx, fy), (kx, ky, kz), (hx, hy, hz) in leg_rows:
+            foot_pt = (sx * abs(fx), fy, -hip_z + 0.03)
+            knee_pt = (sx * abs(kx), ky, kz)
+            hip_pt = (hx, hy, hz)
+            legs.add_taper_box((0.10, 0.13), (0.06, 0.08), 0.07, loc=(sx * abs(fx), fy, -hip_z), mat="Mat_Titanium")
+            _add_oriented_beam(legs, foot_pt, knee_pt, (0.07, 0.07), (0.10, 0.10), mat="Mat_DeepSlate")
+            _add_oriented_beam(legs, knee_pt, hip_pt, (0.10, 0.10), (0.11, 0.11), mat="Mat_ReinforcedSteel")
+            legs.add_octahedron(0.055, loc=knee_pt, scale=(0.9, 0.9, 1.1), mat="Mat_CobaltEmissive")
+        obj_legs = legs.build_object(location=(hip_x, 0.04, hip_z), apply_location=False)
+        obj_legs.parent = obj_root
+        leg_groups.append(obj_legs)
+
+    # Child Crawler_MandibleLeft & Crawler_MandibleRight (direct children of obj_root at jaw hinges so FBX localRot=0)
+    mandibles = []
+    for side_name, sx in (("Crawler_MandibleLeft", 1), ("Crawler_MandibleRight", -1)):
+        mand = MeshPartBuilder(side_name, mats)
+        # Local (0,0,0) = jaw hinge; pincer curves forward (-Y) and inward toward X=0
+        _add_oriented_beam(mand, (0.0, 0.0, 0.0), (sx * 0.06, -0.18, -0.02), (0.09, 0.09), (0.07, 0.07), mat="Mat_ReinforcedSteel")
+        _add_oriented_beam(mand, (sx * 0.06, -0.18, -0.02), (sx * -0.08, -0.36, -0.04), (0.07, 0.07), (0.02, 0.02), mat="Mat_CrystalEmissive")
+        obj_mand = mand.build_object(location=(sx * 0.19, -0.48, 0.38), apply_location=False)
+        obj_mand.parent = obj_root
+        mandibles.append(obj_mand)
+
+    return [obj_root, obj_body] + leg_groups + mandibles
 
 
 def build_monster_magma_golem(mats):
-    """#24 Monster_MagmaGolem.fbx (<1200 tris, 2.0x2.6x1.6m, chest/eyes -Y, child Golem_Upper)."""
+    """#24 Monster_MagmaGolem.fbx (<1100 tris, 2.0x2.6x1.6m, facing -Y, articulated pivots)."""
+    # Root pelvis bridge (anchored around waist Z=0.90)
     root = MeshPartBuilder("Monster_MagmaGolem", mats)
-
-    # Heavy basalt legs & feet planted at Z=0
-    for sx in (-0.42, 0.42):
-        # Wide foot pad
-        root.add_taper_box((0.52, 0.68), (0.44, 0.56), 0.26, loc=(sx, -0.04, 0.0), mat="Mat_Basalt")
-        # Shin & thigh column
-        root.add_taper_box((0.40, 0.44), (0.46, 0.48), 0.48, loc=(sx, 0.0, 0.24), mat="Mat_DeepSlate")
-        root.add_box((0.48, 0.50, 0.42), loc=(sx, 0.02, 0.88), mat="Mat_Basalt")
-        # Glowing knee crack facing -Y
-        root.add_box((0.24, 0.08, 0.12), loc=(sx, -0.24, 0.54), mat="Mat_MagmaEmissive")
-    # Armored waist pelvis bridge
-    root.add_taper_box((1.02, 0.64), (0.90, 0.58), 0.26, loc=(0, 0.02, 0.90), mat="Mat_ReinforcedSteel")
-
+    root.add_taper_box((1.00, 0.62), (0.88, 0.56), 0.24, loc=(0, 0.02, 0.88), mat="Mat_ReinforcedSteel")
     obj_root = root.build_object()
 
-    # Child Golem_Upper wrapper (waist pivot Z=1.08 for stomp/slam)
-    upper = MeshPartBuilder("Golem_Upper", mats)
-    # Broad basalt torso
-    upper.add_taper_box((0.88, 0.62), (1.36, 0.86), 0.98, loc=(0, 0.02, 0.0), mat="Mat_Basalt", bevel=0.03)
-    # Dorsal volcanic spine plates (+Y back)
-    for pz, pw in [(0.32, 0.56), (0.64, 0.68)]:
-        upper.add_box((pw, 0.24, 0.22), loc=(0, 0.42, pz), rot_deg=(15, 0, 0), mat="Mat_DeepSlate")
-    # Glowing magma chest core facing -Y (Unity +Z forward)
-    upper.add_box((0.54, 0.14, 0.48), loc=(0, -0.38, 0.56), mat="Mat_MagmaEmissive")
-    upper.add_octahedron(0.18, loc=(0, -0.45, 0.56), scale=(1.1, 0.6, 1.1), mat="Mat_AmberTrim")
-    # Chest frame ribs around core
-    for sx in (-0.34, 0.34):
-        upper.add_box((0.18, 0.18, 0.58), loc=(sx, -0.36, 0.56), rot_deg=(0, sx * -25, 0), mat="Mat_DeepSlate")
-    # Broad shoulder pauldrons
-    for sx in (-0.82, 0.82):
-        upper.add_taper_box((0.54, 0.62), (0.36, 0.44), 0.38, loc=(sx, 0.0, 0.78), rot_deg=(0, sx * -14, 0), mat="Mat_DeepSlate")
-        upper.add_box((0.30, 0.12, 0.10), loc=(sx, -0.26, 0.88), mat="Mat_MagmaEmissive")
+    # Child Golem_LeftLeg & Golem_RightLeg (anatomical Left=+X Blender -> -X Unity)
+    leg_objs = []
+    hip_z = 0.98
+    for side_name, sx in (("Golem_LeftLeg", 1), ("Golem_RightLeg", -1)):
+        leg = MeshPartBuilder(side_name, mats)
+        # Local (0,0,0) = hip joint; foot bottom touches local Z = -hip_z (world Z=0)
+        leg.add_box((0.46, 0.48, 0.36), loc=(0.0, 0.02, -0.10), mat="Mat_Basalt")
+        leg.add_taper_box((0.38, 0.42), (0.44, 0.46), 0.48, loc=(0.0, 0.0, -0.74), mat="Mat_DeepSlate")
+        leg.add_box((0.22, 0.08, 0.11), loc=(0.0, -0.23, -0.44), mat="Mat_MagmaEmissive")
+        leg.add_taper_box((0.50, 0.66), (0.42, 0.54), 0.26, loc=(0.0, -0.04, -hip_z), mat="Mat_Basalt")
+        obj_leg = leg.build_object(location=(sx * 0.42, 0.0, hip_z), apply_location=False)
+        obj_leg.parent = obj_root
+        leg_objs.append(obj_leg)
 
+    # Child Golem_Torso (waist pivot Z=1.06 for torso lean/bob)
+    torso = MeshPartBuilder("Golem_Torso", mats)
+    torso.add_taper_box((0.86, 0.60), (1.38, 0.86), 1.00, loc=(0, 0.0, 0.0), mat="Mat_VolcanicBasalt", bevel=0.025)
+    # Dorsal volcanic spine plates (+Y back)
+    for pz, pw in [(0.32, 0.54), (0.64, 0.66)]:
+        torso.add_box((pw, 0.22, 0.20), loc=(0, 0.40, pz), rot_deg=(15, 0, 0), mat="Mat_DeepSlate")
+    # Glowing molten furnace core chest + diagonal rib slits facing -Y (Plate 04)
+    torso.add_box((0.56, 0.14, 0.48), loc=(0, -0.40, 0.56), mat="Mat_MagmaEmissive")
+    torso.add_octahedron(0.18, loc=(0, -0.48, 0.56), scale=(1.1, 0.6, 1.1), mat="Mat_AmberTrim")
+    for sx in (-0.34, 0.34):
+        torso.add_box((0.18, 0.18, 0.58), loc=(sx, -0.38, 0.56), rot_deg=(0, sx * -25, 0), mat="Mat_DeepSlate")
+    # Spiked shoulder pauldrons
+    for sx in (-0.82, 0.82):
+        torso.add_taper_box((0.54, 0.60), (0.38, 0.44), 0.38, loc=(sx, -0.02, 0.78), rot_deg=(0, sx * -14, 0), mat="Mat_VolcanicBasalt")
+        torso.add_taper_box((0.20, 0.20), (0.04, 0.04), 0.32, loc=(sx * 1.05, 0, 1.14), rot_deg=(0, sx * 18, 0), mat="Mat_DeepSlate")
+        torso.add_box((0.28, 0.11, 0.09), loc=(sx, -0.27, 0.88), mat="Mat_MagmaEmissive")
     # Head + brow + glowing magma eyes (-Y) + horns
-    upper.add_box((0.54, 0.48, 0.44), loc=(0, -0.14, 1.14), mat="Mat_Basalt", bevel=0.02)
-    upper.add_box((0.58, 0.16, 0.12), loc=(0, -0.34, 1.24), mat="Mat_DeepSlate")
+    torso.add_box((0.52, 0.46, 0.42), loc=(0, -0.16, 1.14), mat="Mat_Basalt", bevel=0.02)
+    torso.add_box((0.56, 0.15, 0.11), loc=(0, -0.35, 1.24), mat="Mat_DeepSlate")
     for ex in (-0.13, 0.13):
-        upper.add_box((0.12, 0.08, 0.08), loc=(ex, -0.39, 1.16), mat="Mat_MagmaEmissive")
-    # Swept basalt horns
+        torso.add_box((0.12, 0.08, 0.08), loc=(ex, -0.40, 1.16), mat="Mat_MagmaEmissive")
     for sx in (-1, 1):
         _add_oriented_beam(
-            upper,
-            (sx * 0.24, -0.06, 1.30),
-            (sx * 0.42, -0.18, 1.52),
-            (0.14, 0.14),
+            torso,
+            (sx * 0.23, -0.08, 1.30),
+            (sx * 0.41, -0.20, 1.52),
+            (0.13, 0.13),
             (0.04, 0.04),
             mat="Mat_AmberTrim",
         )
+    obj_torso = torso.build_object(location=(0, 0.02, 1.06), apply_location=False)
+    obj_torso.parent = obj_root
 
-    # Heavy basalt arms & magma-knuckle fists (forward stance toward -Y)
-    for sx in (-1, 1):
-        shoulder_pt = (sx * 0.84, -0.02, 0.74)
-        elbow_pt = (sx * 0.92, -0.10, 0.28)
-        fist_pt = (sx * 0.82, -0.30, -0.18)
-        _add_oriented_beam(upper, shoulder_pt, elbow_pt, (0.30, 0.30), (0.28, 0.28), mat="Mat_Basalt")
-        _add_oriented_beam(upper, elbow_pt, fist_pt, (0.34, 0.34), (0.42, 0.42), mat="Mat_DeepSlate")
-        # Heavy fist block & glowing knuckles facing -Y
-        upper.add_box((0.44, 0.46, 0.42), loc=(sx * 0.82, -0.32, -0.22), mat="Mat_Basalt", bevel=0.025)
-        upper.add_box((0.32, 0.10, 0.16), loc=(sx * 0.82, -0.54, -0.24), mat="Mat_MagmaEmissive")
+    # Child Golem_LeftArm & Golem_RightArm (direct children of obj_root at shoulder pivots so FBX localRot=0)
+    arm_objs = []
+    for side_name, sx in (("Golem_LeftArm", 1), ("Golem_RightArm", -1)):
+        arm = MeshPartBuilder(side_name, mats)
+        # Local (0,0,0) = shoulder joint; spherical/octahedral cap prevents socket gap during 160° slam
+        arm.add_octahedron(0.24, loc=(0, 0, 0), scale=(1.0, 1.0, 1.0), mat="Mat_Basalt")
+        shoulder_pt = (0.0, 0.0, 0.0)
+        elbow_pt = (sx * 0.08, -0.08, -0.46)
+        fist_pt = (0.0, -0.28, -0.92)
+        _add_oriented_beam(arm, shoulder_pt, elbow_pt, (0.28, 0.28), (0.26, 0.26), mat="Mat_Basalt")
+        _add_oriented_beam(arm, elbow_pt, fist_pt, (0.32, 0.32), (0.40, 0.40), mat="Mat_DeepSlate")
+        arm.add_box((0.42, 0.44, 0.40), loc=(0.0, -0.30, -0.96), mat="Mat_Basalt", bevel=0.02)
+        arm.add_box((0.30, 0.10, 0.15), loc=(0.0, -0.52, -0.98), mat="Mat_MagmaEmissive")
+        obj_arm = arm.build_object(location=(sx * 0.84, 0.00, 1.80), apply_location=False)
+        obj_arm.parent = obj_root
+        arm_objs.append(obj_arm)
 
-    obj_upper = upper.build_object(location=(0, 0, 1.08), apply_location=False)
-    obj_upper.parent = obj_root
-    return [obj_root, obj_upper]
+    return [obj_root, obj_torso] + leg_objs + arm_objs
 
 
 def build_env_cliff_wall_modular(mats):
@@ -331,29 +347,29 @@ def build_env_breakable_rock_block(mats):
 
 
 def build_prop_build_socket(mats):
-    """#30 Prop_BuildSocket.fbx (<320 tris, 2.6x0.14x2.6m, modular factory socket)."""
+    """#30 Prop_BuildSocket.fbx (<320 tris, 2.6x0.16x2.6m, zero internal coplanar faces)."""
     b = MeshPartBuilder("Prop_BuildSocket", mats)
 
-    # Low-profile recessed dark base plate (2.40 x 2.40 x 0.05)
-    b.add_box((2.40, 2.40, 0.05), loc=(0.0, 0.0, 0.025), mat="Mat_DarkBelt")
+    # Recessed dark base plate strictly inside perimeter rails (Z=0.006..0.050, clear of Z=0)
+    b.add_box((2.24, 2.24, 0.044), loc=(0.0, 0.0, 0.028), mat="Mat_DarkBelt")
 
-    # Recessed cyan hologram grid crossbars + center diamond ring (segments=4 -> 32 tris)
+    # Staggered cyan hologram grid crossbars + center diamond ring (each layer offset in Z, zero Z-fighting!)
     for pos in (-0.55, 0.55):
-        b.add_box((2.05, 0.06, 0.02), loc=(0.0, pos, 0.055), mat="Mat_CobaltEmissive")
-        b.add_box((0.06, 2.05, 0.02), loc=(pos, 0.0, 0.055), mat="Mat_CobaltEmissive")
-    b.add_hollow_ring(outer_r=0.46, inner_r=0.34, height=0.02, segments=4, loc=(0.0, 0.0, 0.05), mat="Mat_CobaltEmissive")
+        b.add_box((2.05, 0.06, 0.014), loc=(0.0, pos, 0.058), mat="Mat_CobaltEmissive")
+        b.add_box((0.06, 2.05, 0.014), loc=(pos, 0.0, 0.062), mat="Mat_CobaltEmissive")
+    b.add_hollow_ring(outer_r=0.46, inner_r=0.34, height=0.016, segments=4, loc=(0.0, 0.0, 0.066), mat="Mat_CobaltEmissive")
 
-    # 4 heavy corner brackets rising to Z=0.14m + amber corner indicator studs
+    # 4 heavy corner brackets rising to Z=0.14m + proud amber corner indicator studs on top
     for sx in (-1, 1):
         for sy in (-1, 1):
             b.add_box((0.52, 0.52, 0.14), loc=(sx * 1.04, sy * 1.04, 0.07), mat="Mat_ReinforcedSteel")
-            b.add_box((0.16, 0.16, 0.04), loc=(sx * 0.90, sy * 0.90, 0.08), mat="Mat_AmberTrim")
+            b.add_box((0.18, 0.18, 0.024), loc=(sx * 0.96, sy * 0.96, 0.152), mat="Mat_AmberTrim")
 
-    # 4 perimeter industrial side rails connecting corner brackets (2.6m total span)
+    # 4 perimeter industrial side rails strictly between corner brackets (X/Y span 1.54m, zero corner intersection)
     for sy in (-1.22, 1.22):
-        b.add_box((1.56, 0.16, 0.10), loc=(0.0, sy, 0.05), mat="Mat_Titanium")
+        b.add_box((1.54, 0.16, 0.096), loc=(0.0, sy, 0.050), mat="Mat_Titanium")
     for sx in (-1.22, 1.22):
-        b.add_box((0.16, 1.56, 0.10), loc=(sx, 0.0, 0.05), mat="Mat_Titanium")
+        b.add_box((0.16, 1.54, 0.096), loc=(sx, 0.0, 0.050), mat="Mat_Titanium")
     return [b.build_object(snap_z_zero=True)]
 
 

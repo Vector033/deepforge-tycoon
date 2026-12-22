@@ -7,6 +7,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Mat_BioCrystal
+    second: {fileID: 2100000, guid: a58cd34ccabe86440a1bdc292d9fd06e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Mat_CobaltEmissive
     second: {fileID: 2100000, guid: 0d85f6e5b6994db47b3aa80f6493489f, type: 2}
   materials:

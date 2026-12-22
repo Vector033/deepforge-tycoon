@@ -9,10 +9,12 @@ def build_refinery_hopper(mats):
     for sx in (-0.68, 0.68):
         for sy in (-0.68, 0.68):
             b.add_box((0.20, 0.20, 0.95), loc=(sx, sy, 0.475), mat="Mat_ReinforcedSteel", bevel=0.02)
-    # Lower chute box (Z=0.25..1.05)
-    b.add_box((1.24, 1.24, 0.80), loc=(0, 0, 0.65), mat="Mat_Steel", bevel=0.03)
-    # Clean inverted-pyramid funnel body (tapers smoothly from 1.24m chute to 2.32m rim, zero poking wings)
-    b.add_taper_box((1.24, 1.24), (2.32, 2.32), 1.02, loc=(0, 0, 1.00), mat="Mat_Steel", bevel=0.03)
+    # Lower chute box (Z=0.25..1.05) + side LED fill gauge
+    b.add_box((1.24, 1.24, 0.80), loc=(0, 0, 0.65), mat="Mat_HammeredSteel", bevel=0.03)
+    b.add_box((0.12, 0.12, 0.62), loc=(-0.66, 0, 0.68), mat="Mat_EmeraldScreen")
+    b.add_box((0.12, 0.12, 0.62), loc=(0.66, 0, 0.68), mat="Mat_EmeraldScreen")
+    # Clean inverted-pyramid funnel body (tapers smoothly from 1.24m chute to 2.32m rim)
+    b.add_taper_box((1.24, 1.24), (2.32, 2.32), 1.02, loc=(0, 0, 1.00), mat="Mat_HammeredSteel", bevel=0.03)
     # Recessed dark intake basin on top so funnel reads hollow
     b.add_box((1.96, 1.96, 0.08), loc=(0, 0, 2.01), mat="Mat_DarkBelt")
     b.add_box((1.10, 1.10, 0.06), loc=(0, 0, 2.04), mat="Mat_AmberTrim")
@@ -24,24 +26,20 @@ def build_refinery_hopper(mats):
         ((-1.14, 0, 2.08), (0.16, 2.12, 0.14)),
     ]:
         b.add_box(sz, loc=loc, mat="Mat_AmberTrim", bevel=0.02)
-    return [b.build_object()]
+    return [b.build_object(uv_scale=0.45)]
 
 
 def build_conveyor_segment(mats):
     b = MeshPartBuilder("Machine_ConveyorSegment", mats)
-    # Belt deck at Z=0.42
+    # Belt deck at Z=0.42 (clean scrolling chevron texture in ConveyorSpine drives forward direction)
     b.add_box((1.24, 3.00, 0.14), loc=(0, 0, 0.42), mat="Mat_DarkBelt")
     # Side rails
-    b.add_box((0.18, 3.00, 0.30), loc=(-0.71, 0, 0.45), mat="Mat_Steel", bevel=0.02)
-    b.add_box((0.18, 3.00, 0.30), loc=(0.71, 0, 0.45), mat="Mat_Steel", bevel=0.02)
-    # 2 cross support legs to Z=0
+    b.add_box((0.18, 3.00, 0.30), loc=(-0.71, 0, 0.45), mat="Mat_HammeredSteel", bevel=0.02)
+    b.add_box((0.18, 3.00, 0.30), loc=(0.71, 0, 0.45), mat="Mat_HammeredSteel", bevel=0.02)
+    # 2 cross support legs cleanly clear of belt deck underside (Z=0.00..0.344)
     for py in (-1.05, 1.05):
-        b.add_box((1.48, 0.18, 0.36), loc=(0, py, 0.18), mat="Mat_ReinforcedSteel")
-    # 3 glowing chevrons pointing +Y
-    for cy in (-0.90, 0.0, 0.90):
-        b.add_box((0.46, 0.10, 0.03), loc=(-0.16, cy, 0.50), rot_deg=(0, 0, -30), mat="Mat_AmberTrim")
-        b.add_box((0.46, 0.10, 0.03), loc=(0.16, cy, 0.50), rot_deg=(0, 0, 30), mat="Mat_AmberTrim")
-    return [b.build_object()]
+        b.add_box((1.44, 0.18, 0.344), loc=(0, py, 0.172), mat="Mat_ReinforcedSteel")
+    return [b.build_object(uv_scale=0.5)]
 
 
 def build_ore_cleaner(mats):
@@ -97,45 +95,50 @@ def build_splitter_multiplier(mats):
 def build_seller_terminal(mats):
     b = MeshPartBuilder("Machine_SellerTerminal", mats)
     # Vault base (+Y in Blender exports to -Z in Unity, facing the incoming conveyor belt!)
-    b.add_box((2.30, 2.10, 1.65), loc=(0, 0, 0.825), mat="Mat_ReinforcedSteel", bevel=0.04)
-    # Intake slot mouth facing +Y (Unity -Z toward conveyor)
-    b.add_box((1.30, 0.25, 0.75), loc=(0, 1.00, 0.62), mat="Mat_DarkBelt", bevel=0.02)
-    b.add_box((1.42, 0.14, 0.12), loc=(0, 1.06, 1.04), mat="Mat_EmeraldScreen", bevel=0.015)
-    # Top monitor housing + green cash screen facing +Y (Unity -Z toward conveyor & player)
-    b.add_box((1.80, 1.15, 0.85), loc=(0, -0.15, 2.05), mat="Mat_Steel", bevel=0.03)
-    b.add_box((1.46, 0.08, 0.58), loc=(0, 0.44, 2.08), mat="Mat_EmeraldScreen")
-    b.add_cone(0.05, 0.03, 0.35, segments=6, loc=(0.65, -0.35, 2.45), mat="Mat_AmberTrim")
-    return [b.build_object()]
+    b.add_box((2.32, 2.12, 1.65), loc=(0, 0, 0.825), mat="Mat_HammeredSteel", bevel=0.04)
+    b.add_box((2.40, 2.20, 0.22), loc=(0, 0, 0.11), mat="Mat_ArcaneRuneMetal", bevel=0.02)
+    # Laser assay scanner arch mouth facing +Y (Unity -Z toward conveyor)
+    b.add_box((1.32, 0.26, 0.78), loc=(0, 1.00, 0.62), mat="Mat_DarkBelt", bevel=0.02)
+    b.add_box((1.44, 0.14, 0.12), loc=(0, 1.06, 1.05), mat="Mat_CobaltEmissive", bevel=0.015)
+    b.add_box((1.54, 0.12, 0.10), loc=(0, 1.04, 1.18), mat="Mat_BronzeGold")
+    # Top monitor housing + green assay cash screen facing +Y (Unity -Z toward conveyor & player)
+    b.add_box((1.84, 1.18, 0.86), loc=(0, -0.15, 2.05), mat="Mat_HammeredSteel", bevel=0.03)
+    b.add_box((1.48, 0.08, 0.60), loc=(0, 0.45, 2.08), mat="Mat_EmeraldScreen")
+    b.add_cone(0.05, 0.03, 0.35, segments=6, loc=(0.65, -0.35, 2.45), mat="Mat_BronzeGold")
+    return [b.build_object(uv_scale=0.45)]
 
 
 def build_auto_miner(mats):
     rig = MeshPartBuilder("AutoMiner_Rig", mats)
-    # 3 angled A-frame tripod legs: feet wide on Z=0, tops leaning INWARD into motor crown
+    # Borehole rock collar ring at Z=0
+    rig.add_hollow_ring(outer_r=0.92, inner_r=0.52, height=0.22, segments=8, loc=(0, 0, 0.0), mat="Mat_DeepSlate")
+    # 3 angled A-frame timber+steel tripod legs: feet wide on Z=0, tops leaning INWARD into motor crown
     leg_angles = [0, 120, 240]
     import math
     for deg in leg_angles:
         rad = math.radians(deg)
         lx, ly = math.cos(rad) * 1.10, math.sin(rad) * 1.10
-        rig.add_box((0.40, 0.40, 0.16), loc=(lx, ly, 0.08), mat="Mat_Basalt", bevel=0.02)
-        # Positive X rot tilts +Z toward -Y; negative Y rot tilts +Z toward -X (both inward toward center!)
+        rig.add_box((0.40, 0.40, 0.18), loc=(lx, ly, 0.09), mat="Mat_DeepSlate", bevel=0.02)
         rig.add_box(
             (0.20, 0.20, 2.85),
             loc=(lx * 0.70, ly * 0.70, 1.42),
             rot_deg=(math.sin(rad) * 15, math.cos(rad) * -15, 0),
-            mat="Mat_Titanium",
+            mat="Mat_WeatheredTimber",
             bevel=0.02,
         )
+    # Side ore chute trough pointing toward +Y (or -Y)
+    rig.add_taper_box((0.55, 0.45), (0.45, 0.35), 1.05, loc=(0, -0.78, 0.62), rot_deg=(65, 0, 0), mat="Mat_HammeredSteel", bevel=0.015)
     # Upper drill motor crown
-    rig.add_cone(0.78, 0.62, 0.72, segments=8, loc=(0, 0, 2.95), mat="Mat_Titanium")
-    rig.add_cone(0.82, 0.82, 0.16, segments=8, loc=(0, 0, 2.65), mat="Mat_AmberTrim")
-    obj_rig = rig.build_object()
+    rig.add_cone(0.78, 0.62, 0.72, segments=8, loc=(0, 0, 2.95), mat="Mat_HammeredSteel")
+    rig.add_cone(0.82, 0.82, 0.16, segments=8, loc=(0, 0, 2.65), mat="Mat_BronzeGold")
+    obj_rig = rig.build_object(uv_scale=0.45)
 
     # Spinning auger child
     auger = MeshPartBuilder("AutoMiner_Auger", mats)
-    auger.add_cone(0.04, 0.36, 2.40, segments=8, loc=(0, 0, 0), mat="Mat_Steel")
+    auger.add_cone(0.04, 0.36, 2.40, segments=8, loc=(0, 0, 0), mat="Mat_HammeredSteel")
     for z_step, r_step in [(-0.70, 0.18), (-0.15, 0.28), (0.40, 0.38), (0.95, 0.46)]:
-        auger.add_cone(r_step, r_step * 0.85, 0.14, segments=6, loc=(0, 0, z_step), mat="Mat_UraniumEmissive")
-    obj_auger = auger.build_object(location=(0, 0, 1.35), apply_location=False)
+        auger.add_cone(r_step, r_step * 0.85, 0.14, segments=6, loc=(0, 0, z_step), mat="Mat_BronzeGold")
+    obj_auger = auger.build_object(location=(0, 0, 1.35), apply_location=False, uv_scale=0.6)
     obj_auger.parent = obj_rig
     return [obj_rig, obj_auger]
 
