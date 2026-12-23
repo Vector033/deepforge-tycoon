@@ -1249,12 +1249,12 @@ namespace DeepCore.UI
                 CornerBracketFrame.Attach(panel, Palette.GlacialIce, 16f, 2f);
 
                 var hTitle = RuntimeUIHelper.CreateText("HelpTitle", panel.transform,
-                    "\u2726 DEEPCORE CONTROLS & GAME GUIDE [F1]", 26, FontStyles.Bold, Palette.BronzeBright, TextAlignmentOptions.Left);
+                    "\u2726 CONTROLS & GAME GUIDE [F1]", 23, FontStyles.Bold, Palette.BronzeBright, TextAlignmentOptions.Left);
                 hTitle.rectTransform.anchorMin = new Vector2(0f, 1f);
                 hTitle.rectTransform.anchorMax = new Vector2(1f, 1f);
                 hTitle.rectTransform.pivot = new Vector2(0.5f, 1f);
-                hTitle.rectTransform.anchoredPosition = new Vector2(0f, -20f);
-                hTitle.rectTransform.sizeDelta = new Vector2(-56f, 38f);
+                hTitle.rectTransform.anchoredPosition = new Vector2(-80f, -20f);
+                hTitle.rectTransform.sizeDelta = new Vector2(-216f, 38f);
 
                 var closeBtn = RuntimeUIHelper.CreateButton("CloseHelpBtn", panel.transform, "CLOSE [ESC]", 16,
                     Palette.BronzeGold, Palette.DarkInk,

@@ -68,7 +68,11 @@ namespace DeepCore.UI
                 toggleGraderDrawerButton.onClick.AddListener(() =>
                 {
                     ProceduralAudioManager.Instance?.PlayUIClick();
-                    graderDrawerRoot.SetActive(!graderDrawerRoot.activeSelf);
+                    bool nextOpen = !graderDrawerRoot.activeSelf;
+                    graderDrawerRoot.SetActive(nextOpen);
+                    Transform p = panelScaleWrapper != null ? panelScaleWrapper : (pauseRoot != null ? pauseRoot.transform.Find("PausePanel") : null);
+                    var prt = p != null ? p.GetComponent<RectTransform>() : null;
+                    if (prt != null) prt.sizeDelta = new Vector2(740f, nextOpen ? 865f : 770f);
                 });
             }
 

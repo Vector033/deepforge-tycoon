@@ -40,11 +40,16 @@ Builds/
 doc/
 HCI_204365_Term_Project.pdf
 
-# Internal AI agent handoffs, local MCP skills & secrets
+# Internal AI agent handoffs, draft plans, local MCP skills & secrets
 MiningTycoon3D/.agent/
 docs/HYDROGEN_HANDOFF_PROMPTS.md
 docs/PROGRESS.md
 docs/references/
+docs/v3_blueprint/
+docs/MASTER_PLAN.md
+docs/MASTER_PLAN_V2.md
+docs/MASTER_PLAN_V3.md
+docs/MASTER_PLAN_V3_1.md
 HANDOFF.md
 AGENTS.md
 CLAUDE_DESIGN_GUIDE.md

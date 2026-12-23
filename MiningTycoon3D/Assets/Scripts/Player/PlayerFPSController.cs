@@ -105,6 +105,21 @@ namespace DeepCore.Player
             if (_controller != null) _controller.enabled = true;
         }
 
+        public void LookAtWorldPoint(Vector3 targetWorldPos)
+        {
+            Vector3 eye = cameraTransform != null ? cameraTransform.position : (transform.position + Vector3.up * 1.6f);
+            Vector3 dir = targetWorldPos - eye;
+            if (dir.sqrMagnitude < 0.0001f) return;
+            Quaternion q = Quaternion.LookRotation(dir.normalized, Vector3.up);
+            Vector3 e = q.eulerAngles;
+            _yaw = e.y;
+            float px = e.x > 180f ? e.x - 360f : e.x;
+            _pitch = Mathf.Clamp(px, pitchMin, pitchMax);
+            transform.rotation = Quaternion.Euler(0f, _yaw, 0f);
+            if (cameraRoot != null)
+                cameraRoot.localRotation = Quaternion.Euler(_pitch, 0f, 0f);
+        }
+
         public void TriggerCameraShake(float amplitude = 0.08f, float duration = 0.14f)
         {
             if (cameraTransform == null) return;
